@@ -1,5 +1,20 @@
 import Phaser from 'phaser';
-import { CONFIG, PASSENGERS, ROUTE, pickWeighted, t, type PushMode } from '../data';
+import {
+  CONFIG,
+  PASSENGERS,
+  ROUTE,
+  broadcastPerStation,
+  difficulty,
+  difficultyText,
+  doorSeconds,
+  jamDelaySec,
+  pickWeighted,
+  platformCount,
+  setDifficulty,
+  t,
+  type DifficultyLevel,
+  type PushMode,
+} from '../data';
 import { Passenger } from '../objects/Passenger';
 import { Carriage } from '../objects/Carriage';
 import { Platform } from '../objects/Platform';
@@ -10,6 +25,7 @@ import { Hud } from '../ui/Hud';
 import { Button } from '../ui/Button';
 import { Tutorial } from '../ui/Tutorial';
 import { PauseMenu } from '../ui/PauseMenu';
+import { DifficultyPicker } from '../ui/DifficultyPicker';
 import { Settings, type CarriagePos } from '../systems/Settings';
 import { Y, inward, setFlipped } from '../systems/Orientation';
 
@@ -34,6 +50,7 @@ export class GameScene extends Phaser.Scene {
   private rideElapsed = 0;
   private tutorial: Tutorial | null = null;
   private menu: PauseMenu | null = null;
+  private picker: DifficultyPicker | null = null;
   private paused = false;
   private pausedTweens: Phaser.Tweens.Tween[] = [];
 
@@ -48,6 +65,7 @@ export class GameScene extends Phaser.Scene {
     this.scoring = new Scoring();
     this.tutorial = null;
     this.menu = null;
+    this.picker = null;
     this.paused = false;
     // 從暫停選單重新開始時，確保時鐘與物理不是暫停狀態
     this.time.paused = false;
@@ -63,7 +81,7 @@ export class GameScene extends Phaser.Scene {
     this.input2 = new PushInput(
       this,
       {
-        canInteract: () => this.phase === 'boarding' && !this.paused && !this.tutorial && !this.menu,
+        canInteract: () => this.phase === 'boarding' && !this.paused && !this.tutorial && !this.menu && !this.picker,
         passengers: () => this.passengers,
         isDraggable: (p) => !this.carriage.isInside(p) || this.carriage.isInDoorway(p),
         isInside: (p) => this.carriage.isInside(p),
@@ -103,6 +121,26 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
     });
     this.hud.setStation(0);
+    this.openPicker();
+  }
+
+  // ───────────────────────── 選難度 ─────────────────────────
+
+  /** 開局前選難度；一局中不能切換 */
+  private openPicker() {
+    this.picker = new DifficultyPicker(this, (level) => {
+      this.picker?.destroy();
+      this.picker = null;
+      this.startRound(level);
+    });
+  }
+
+  private startRound(level: DifficultyLevel) {
+    Settings.difficulty = level;
+    setDifficulty(level);
+    // 扣滿意度依難度而定，選完難度才建立
+    this.scoring = new Scoring();
+    this.refreshHud();
     if (Settings.tutorialSeen) this.arrive();
     else this.openTutorial(true);
   }
@@ -121,7 +159,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openPauseMenu() {
-    if (this.menu || this.tutorial || this.phase === 'ended') return;
+    if (this.menu || this.tutorial || this.picker || this.phase === 'ended') return;
     this.pauseGame();
     const close = () => {
       this.menu?.destroy();
@@ -130,6 +168,7 @@ export class GameScene extends Phaser.Scene {
     this.menu = new PauseMenu(this, {
       carriagePos: Settings.carriagePos,
       pushMode: this.input2.mode,
+      difficulty: difficulty(),
       onResume: () => {
         close();
         this.resumeGame();
@@ -241,7 +280,7 @@ export class GameScene extends Phaser.Scene {
 
   private spawnPlatform() {
     const s = this.station;
-    const slots = this.platform.queueSlots(s.platform);
+    const slots = this.platform.queueSlots(platformCount(s));
     for (const slot of slots) {
       const special = Math.random() < s.specialChance;
       const key = pickWeighted(special ? PASSENGERS.specialWeights : PASSENGERS.spawnWeights);
@@ -255,9 +294,9 @@ export class GameScene extends Phaser.Scene {
 
   private startBoarding() {
     this.phase = 'boarding';
-    this.timeTotal = this.station.doorSeconds;
+    this.timeTotal = doorSeconds(this.station);
     this.timeLeft = this.timeTotal;
-    this.broadcastsLeft = CONFIG.actions.broadcastPerStation;
+    this.broadcastsLeft = broadcastPerStation();
     this.broadcastBtn.setEnabled(true);
     this.passengers.forEach((p) => (p.jamCount = 0));
     if (this.stationIndex <= 1) {
@@ -289,8 +328,8 @@ export class GameScene extends Phaser.Scene {
   /** 夾到了：車門彈回、延誤、扣分 */
   private onJam(jammed: Passenger[]) {
     const pts = this.scoring.jam();
-    this.timeLeft = CONFIG.door.jamDelaySec;
-    this.timeTotal = CONFIG.door.jamDelaySec;
+    this.timeLeft = jamDelaySec();
+    this.timeTotal = jamDelaySec();
     this.cameras.main.shake(200, 0.006);
     this.tweens.addCounter({
       from: 1,
@@ -318,7 +357,7 @@ export class GameScene extends Phaser.Scene {
     }
     const first = jammed[0];
     this.hud.popup(first.x, first.y - 50, `${t('jam')} ${pts}`, '#ff6b6b', 38);
-    this.hud.popup(first.x, first.y, t('jamDelay', { s: CONFIG.door.jamDelaySec }), '#ffd27a', 24, 200);
+    this.hud.popup(first.x, first.y, t('jamDelay', { s: jamDelaySec() }), '#ffd27a', 24, 200);
     this.refreshHud();
   }
 
@@ -339,7 +378,7 @@ export class GameScene extends Phaser.Scene {
       leftBehind: leftBehind.length,
       specials: specials.length,
       overPressure: crushed.length,
-      hadPlatform: this.station.platform > 0,
+      hadPlatform: platformCount(this.station) > 0,
     });
     newOnes.forEach((p) => (p.isNew = false));
 
@@ -405,7 +444,22 @@ export class GameScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(91);
-    new Button(this, L.width / 2, 720, 320, 96, t('playAgain'), 0x2f80d1, () => this.scene.restart()).setDepth(92);
+    // 最高分依難度分開記錄
+    const level = difficulty();
+    const levelName = difficultyText(level).name;
+    const isNewBest = Settings.submitBest(level, this.scoring.score);
+    const small = { fontFamily: 'sans-serif', fontSize: '28px', color: '#cfd9ee' };
+    this.add.text(L.width / 2, 640, t('difficultyCurrent', { difficulty: levelName }), small).setOrigin(0.5).setDepth(91);
+    const bestLine = t('bestOf', { difficulty: levelName, s: Settings.getBest(level) });
+    this.add
+      .text(L.width / 2, 690, isNewBest ? `${bestLine}  ${t('newBest')}` : bestLine, {
+        ...small,
+        color: isNewBest ? '#7ee081' : '#cfd9ee',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(91);
+    new Button(this, L.width / 2, 800, 320, 96, t('playAgain'), 0x2f80d1, () => this.scene.restart()).setDepth(92);
   }
 
   // ───────────────────────── 玩家動作 ─────────────────────────

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG, type PushMode } from '../data';
+import { CONFIG, slingAimAssistDeg, type PushMode } from '../data';
 import { Passenger } from '../objects/Passenger';
 import { Y } from './Orientation';
 
@@ -176,7 +176,7 @@ export class PushInput {
       const tl = Math.hypot(tx, ty);
       if (tl > 1) {
         const cos = (dx * tx + dy * ty) / tl;
-        if (cos > Math.cos(Phaser.Math.DegToRad(P.slingAimAssistDeg))) {
+        if (cos > Math.cos(Phaser.Math.DegToRad(slingAimAssistDeg()))) {
           dx = tx / tl;
           dy = ty / tl;
           assisted = true;

@@ -2,6 +2,7 @@ import passengersJson from './passengers.json';
 import routeJson from './route.json';
 import configJson from './config.json';
 import stringsJson from './strings.json';
+import difficultyJson from './difficulty.json';
 
 export type PassengerAction = 'inward' | 'transform' | 'none';
 
@@ -60,6 +61,95 @@ export type PushMode = 'drag' | 'sling';
 /** 套用 {key} 參數到 strings.json 的字串 */
 export function t(key: keyof typeof stringsJson, params: Record<string, string | number> = {}): string {
   return STRINGS[key].replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? ''));
+}
+
+// ───────────────────────── 難度 ─────────────────────────
+
+export type DifficultyLevel = 'easy' | 'normal' | 'hard';
+export type DifficultyMods = (typeof difficultyJson.levels)['hard'];
+
+export const DIFFICULTY = difficultyJson as {
+  default: DifficultyLevel;
+  order: DifficultyLevel[];
+  levels: Record<DifficultyLevel, DifficultyMods>;
+};
+
+export function isDifficulty(v: unknown): v is DifficultyLevel {
+  return typeof v === 'string' && v in DIFFICULTY.levels;
+}
+
+let currentLevel: DifficultyLevel = DIFFICULTY.default;
+
+/** 開局時設定一次，一局中不切換 */
+export function setDifficulty(level: DifficultyLevel) {
+  currentLevel = level;
+  if (import.meta.env.DEV) {
+    console.table(
+      ROUTE.stations.map((s) => ({ station: s.name, platform: platformCount(s), doorSeconds: doorSeconds(s) })),
+    );
+    console.info(`[difficulty] ${level}`, mods());
+  }
+}
+
+export function difficulty(): DifficultyLevel {
+  return currentLevel;
+}
+
+const DIFFICULTY_TEXT: Record<DifficultyLevel, { name: keyof typeof stringsJson; desc: keyof typeof stringsJson }> = {
+  easy: { name: 'difficultyEasy', desc: 'difficultyEasyDesc' },
+  normal: { name: 'difficultyNormal', desc: 'difficultyNormalDesc' },
+  hard: { name: 'difficultyHard', desc: 'difficultyHardDesc' },
+};
+
+/** 難度的顯示名稱與說明（strings.json） */
+export function difficultyText(level: DifficultyLevel): { name: string; desc: string } {
+  const k = DIFFICULTY_TEXT[level];
+  return { name: t(k.name), desc: t(k.desc) };
+}
+
+function mods(): DifficultyMods {
+  return DIFFICULTY.levels[currentLevel];
+}
+
+/** 套用難度後的開門秒數 */
+export function doorSeconds(s: Station): number {
+  return s.doorSeconds + mods().doorSecondsAdd;
+}
+
+/** 套用難度後的月台人數：round(原人數 × 倍率)，最少 platformMin 人（原本 0 人的站維持 0） */
+export function platformCount(s: Station): number {
+  const m = mods();
+  if (s.platform <= 0) return 0;
+  return Math.max(m.platformMin, Math.round(s.platform * m.platformMul));
+}
+
+/** 套用難度後的乘客壓力上限；障礙物類（原值 ≥ 門檻）不受影響 */
+export function pressureLimit(type: PassengerType): number {
+  const m = mods();
+  return type.pressureLimit >= m.pressureLimitSkipAtOrAbove ? type.pressureLimit : type.pressureLimit + m.pressureLimitAdd;
+}
+
+/** 套用難度後的扣滿意度 */
+export function satisfactionLoss() {
+  const m = mods();
+  const S = CONFIG.satisfaction;
+  return {
+    jam: S.jam * m.satisfactionJamMul,
+    leftBehindEach: S.leftBehindEach * m.satisfactionLeftBehindMul,
+    overPressureEach: S.overPressureEach * m.satisfactionOverPressureMul,
+  };
+}
+
+export function jamDelaySec(): number {
+  return mods().jamDelaySec;
+}
+
+export function slingAimAssistDeg(): number {
+  return mods().slingAimAssistDeg;
+}
+
+export function broadcastPerStation(): number {
+  return mods().broadcastPerStation;
 }
 
 /** 乘客的外觀樣式：emoji 或原本的色塊 */

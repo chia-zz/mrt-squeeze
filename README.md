@@ -14,4 +14,4 @@ npm run build    # 建置到 dist/
 
 ## 授權
 
-程式碼採 MIT 授權。`public/assets/` 內的插圖著作權屬於いらすとや，不在 MIT 授權範圍內，請勿另行散布。
+程式碼採 MIT 授權。乘客使用系統 emoji 繪製，repo 內沒有第三方插圖；外部素材（例如音效）的來源記在 [public/assets/CREDITS.md](public/assets/CREDITS.md)。

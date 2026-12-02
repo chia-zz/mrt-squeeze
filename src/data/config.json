@@ -25,7 +25,6 @@
     "slingMaxPull": 150,
     "slingPower": 34,
     "slingTouchSlop": 44,
-    "slingAimAssistDeg": 16,
     "slingAimDepth": 10,
     "slingFlightFrictionAir": 0.06,
     "slingFlightMs": 650,
@@ -33,10 +32,10 @@
     "tapMaxMs": 350,
     "touchSlop": 22
   },
-  "door": { "openAnimMs": 450, "closeAnimMs": 320, "jamDelaySec": 3, "warningSec": 3, "jamInset": 5, "jamBounceSpeed": 7, "ejectAfterJams": 2, "ejectSpeed": 6 },
+  "door": { "openAnimMs": 450, "closeAnimMs": 320, "warningSec": 3, "jamInset": 5, "jamBounceSpeed": 7, "ejectAfterJams": 2, "ejectSpeed": 6 },
   "ride": { "durationMs": 2400, "swaySpeed": 2.2, "swayPeriodMs": 700, "scrollSpeed": 18 },
   "arrive": { "alightAnimMs": 700, "spawnAnimMs": 350 },
-  "actions": { "inwardImpulse": 9, "doorwayCenterPull": 0.15, "broadcastImpulse": 7, "broadcastPerStation": 1 },
+  "actions": { "inwardImpulse": 9, "doorwayCenterPull": 0.15, "broadcastImpulse": 7 },
   "scoring": { "board": 100, "allBoardBonus": 500, "special": 300, "jam": -200, "overPressure": -150 },
   "satisfaction": { "start": 100, "jam": -10, "leftBehindEach": -6, "overPressureEach": -3 }
 }

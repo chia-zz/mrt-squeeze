@@ -1,0 +1,45 @@
+{
+  "default": "normal",
+  "order": ["easy", "normal", "hard"],
+  "levels": {
+    "easy": {
+      "doorSecondsAdd": 3,
+      "platformMul": 0.7,
+      "platformMin": 2,
+      "pressureLimitAdd": 2,
+      "pressureLimitSkipAtOrAbove": 99,
+      "satisfactionJamMul": 0.5,
+      "satisfactionLeftBehindMul": 0.5,
+      "satisfactionOverPressureMul": 0.5,
+      "jamDelaySec": 2,
+      "slingAimAssistDeg": 28,
+      "broadcastPerStation": 2
+    },
+    "normal": {
+      "doorSecondsAdd": 1.5,
+      "platformMul": 0.85,
+      "platformMin": 2,
+      "pressureLimitAdd": 1,
+      "pressureLimitSkipAtOrAbove": 99,
+      "satisfactionJamMul": 0.75,
+      "satisfactionLeftBehindMul": 0.75,
+      "satisfactionOverPressureMul": 0.75,
+      "jamDelaySec": 3,
+      "slingAimAssistDeg": 20,
+      "broadcastPerStation": 1
+    },
+    "hard": {
+      "doorSecondsAdd": 0,
+      "platformMul": 1,
+      "platformMin": 2,
+      "pressureLimitAdd": 0,
+      "pressureLimitSkipAtOrAbove": 99,
+      "satisfactionJamMul": 1,
+      "satisfactionLeftBehindMul": 1,
+      "satisfactionOverPressureMul": 1,
+      "jamDelaySec": 3,
+      "slingAimAssistDeg": 16,
+      "broadcastPerStation": 1
+    }
+  }
+}

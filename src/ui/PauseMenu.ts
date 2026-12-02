@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG, t, type PushMode } from '../data';
+import { CONFIG, difficultyText, t, type DifficultyLevel, type PushMode } from '../data';
 import type { CarriagePos } from '../systems/Settings';
 import { Button } from './Button';
 
@@ -11,6 +11,8 @@ const OFF = 0x94a3b8;
 export interface PauseMenuHooks {
   carriagePos: CarriagePos;
   pushMode: PushMode;
+  /** 只顯示，一局中不能切換 */
+  difficulty: DifficultyLevel;
   onResume(): void;
   onCarriagePos(pos: CarriagePos): void;
   onPushMode(mode: PushMode): void;
@@ -18,7 +20,7 @@ export interface PauseMenuHooks {
   onRestart(): void;
 }
 
-/** 暫停選單：繼續、車廂位置、操作方式、新手教學、重新開始 */
+/** 暫停選單：目前難度（唯讀）、繼續、車廂位置、操作方式、新手教學、重新開始 */
 export class PauseMenu extends Phaser.GameObjects.Container {
   constructor(scene: Phaser.Scene, private hooks: PauseMenuHooks) {
     super(scene, 0, 0);
@@ -44,7 +46,8 @@ export class PauseMenu extends Phaser.GameObjects.Container {
         .setOrigin(0.5);
 
     const title = text(top + 64, t('pauseTitle'), 44);
-    const resume = new Button(scene, cx, top + 170, 480, 96, t('resume'), 0x16a34a, () => hooks.onResume(), 32);
+    const diff = text(top + 112, t('difficultyLocked', { difficulty: difficultyText(hooks.difficulty).name }), 22, '#64748b', false);
+    const resume = new Button(scene, cx, top + 182, 480, 96, t('resume'), 0x16a34a, () => hooks.onResume(), 32);
 
     // 車廂位置
     const posLabel = text(top + 268, t('carriagePos'), 26, '#475569');
@@ -70,7 +73,7 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     const tutorial = new Button(scene, cx - 122, top + 680, 236, 84, t('openTutorial'), 0xf59e0b, () => hooks.onTutorial());
     const restart = new Button(scene, cx + 122, top + 680, 236, 84, t('restart'), 0x64748b, () => hooks.onRestart());
 
-    this.add([shade, panel, title, resume, posLabel, posTop, posBottom, posNote, modeLabel, modeDrag, modeSling, tutorial, restart]);
+    this.add([shade, panel, title, diff, resume, posLabel, posTop, posBottom, posNote, modeLabel, modeDrag, modeSling, tutorial, restart]);
   }
 
   private pickPos(pos: CarriagePos) {

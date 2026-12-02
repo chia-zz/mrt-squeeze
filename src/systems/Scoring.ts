@@ -1,4 +1,4 @@
-import { CONFIG } from '../data';
+import { CONFIG, satisfactionLoss } from '../data';
 
 const S = CONFIG.scoring;
 const SAT = CONFIG.satisfaction;
@@ -20,6 +20,8 @@ export class Scoring {
   score = 0;
   combo = 0;
   satisfaction = SAT.start;
+  /** 依難度修正後的扣滿意度（開局時決定） */
+  private loss = satisfactionLoss();
 
   get multiplier(): number {
     return 1 + this.combo;
@@ -36,7 +38,7 @@ export class Scoring {
   jam(): number {
     this.add(S.jam);
     this.combo = 0;
-    this.hurt(SAT.jam);
+    this.hurt(this.loss.jam);
     return S.jam;
   }
 
@@ -57,8 +59,8 @@ export class Scoring {
 
     const overPressurePoints = args.overPressure * S.overPressure;
     this.add(overPressurePoints);
-    this.hurt(args.overPressure * SAT.overPressureEach);
-    this.hurt(args.leftBehind * SAT.leftBehindEach);
+    this.hurt(args.overPressure * this.loss.overPressureEach);
+    this.hurt(args.leftBehind * this.loss.leftBehindEach);
 
     return {
       boarded: args.boarded,

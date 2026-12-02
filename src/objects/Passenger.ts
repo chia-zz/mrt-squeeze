@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG, PASSENGERS, passengerTexture, variantCount, type PassengerType } from '../data';
+import { CONFIG, PASSENGERS, passengerTexture, pressureLimit, variantCount, type PassengerType } from '../data';
 
 const PRESSURE_TINT = 0xff7a7a;
 
@@ -49,7 +49,7 @@ export class Passenger extends Phaser.Physics.Matter.Image {
   }
 
   get overPressure(): boolean {
-    return this.pressure > this.kind.pressureLimit;
+    return this.pressure > pressureLimit(this.kind);
   }
 
   /** 背包移到胸前、收起手機 */

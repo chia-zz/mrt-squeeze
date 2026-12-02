@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG } from '../data';
+import { CONFIG, broadcastPerStation, jamDelaySec } from '../data';
 import TUT from '../data/tutorial.json';
 import { Button } from './Button';
 import { isFlipped } from '../systems/Orientation';
@@ -96,7 +96,9 @@ export class Tutorial extends Phaser.GameObjects.Container {
     this.index = Phaser.Math.Clamp(i, 0, n - 1);
     const step = TUT.steps[this.index];
     this.title.setText(step.title);
-    this.bodyText.setText(step.body);
+    // 依目前難度帶入數值
+    const params: Record<string, number> = { jamDelay: jamDelaySec(), broadcasts: broadcastPerStation() };
+    this.bodyText.setText(step.body.replace(/\{(\w+)\}/g, (m, k: string) => String(params[k] ?? m)));
     this.prevBtn.setVisible(this.index > 0);
     this.nextBtn.setText(this.index === n - 1 ? TUT.start : TUT.next);
     this.skipText.setVisible(this.index < n - 1);

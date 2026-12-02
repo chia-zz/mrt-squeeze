@@ -41,5 +41,18 @@
   "modeDragShort": "拖曳放開",
   "modeSlingShort": "彈弓",
   "openTutorial": "新手教學",
-  "restart": "重新開始"
+  "restart": "重新開始",
+  "difficultyTitle": "選擇難度",
+  "difficultyEasy": "簡單",
+  "difficultyNormal": "普通",
+  "difficultyHard": "困難",
+  "difficultyEasyDesc": "開門久、人比較少，適合第一次玩",
+  "difficultyNormalDesc": "稍微放寬，大多數人的選擇",
+  "difficultyHardDesc": "原汁原味的尖峰通勤",
+  "difficultyBest": "最高分 {s}",
+  "startGame": "出發！",
+  "difficultyCurrent": "難度：{difficulty}",
+  "difficultyLocked": "難度：{difficulty}（一局中不能切換）",
+  "bestOf": "最高分（{difficulty}）：{s}",
+  "newBest": "新紀錄！"
 }
