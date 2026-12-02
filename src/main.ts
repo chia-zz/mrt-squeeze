@@ -2,6 +2,10 @@ import Phaser from 'phaser';
 import { CONFIG } from './data';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
+import { PlatformBridge } from './systems/PlatformBridge';
+
+// 先掛好 message 監聽，平台外框的回覆才不會漏接
+PlatformBridge.init();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

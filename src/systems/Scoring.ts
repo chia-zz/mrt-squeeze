@@ -75,6 +75,11 @@ export class Scoring {
     };
   }
 
+  /** 用鑽石續命：滿意度回到起始值的 ratio 倍 */
+  revive(ratio: number) {
+    this.satisfaction = Math.max(this.satisfaction, Math.round(SAT.start * ratio));
+  }
+
   get isDead(): boolean {
     return this.satisfaction <= 0;
   }

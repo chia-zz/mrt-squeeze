@@ -181,3 +181,25 @@ export function pickWeighted(weights: Record<string, number>, rand: () => number
   }
   return entries[entries.length - 1][0];
 }
+
+// ───────────────────────── 鑽石與商店 ─────────────────────────
+
+export interface Product {
+  id: string;
+  diamonds: number;
+  price: number;
+  currency: string;
+}
+
+export const PRODUCTS = CONFIG.shop.products as Product[];
+
+/** 只認自己品項表裡的 id */
+export function findProduct(id: unknown): Product | undefined {
+  return typeof id === 'string' ? PRODUCTS.find((p) => p.id === id) : undefined;
+}
+
+/** 價格字串：strings.json 有 currency_XXX 就用，沒有就「XXX 價格」 */
+export function priceText(p: Product): string {
+  const key = `currency_${p.currency}` as keyof typeof stringsJson;
+  return key in STRINGS ? t(key, { p: p.price.toLocaleString() }) : `${p.currency} ${p.price}`;
+}

@@ -19,7 +19,7 @@ export class Button extends Phaser.GameObjects.Container {
     super(scene, x, y);
     this.bg = scene.add.graphics();
     this.label = scene.add
-      .text(0, 0, text, { fontFamily: 'sans-serif', fontSize: `${fontSize}px`, color: '#ffffff', fontStyle: 'bold' })
+      .text(0, 0, text, { fontFamily: 'sans-serif', fontSize: `${fontSize}px`, color: '#ffffff', fontStyle: 'bold', align: 'center' })
       .setOrigin(0.5);
     this.add([this.bg, this.label]);
     this.setSize(bw, bh);

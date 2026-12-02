@@ -26,6 +26,9 @@ import { Button } from '../ui/Button';
 import { Tutorial } from '../ui/Tutorial';
 import { PauseMenu } from '../ui/PauseMenu';
 import { DifficultyPicker } from '../ui/DifficultyPicker';
+import { Shop } from '../ui/Shop';
+import { DiamondPill } from '../ui/DiamondPill';
+import { PlatformBridge } from '../systems/PlatformBridge';
 import { Settings, type CarriagePos } from '../systems/Settings';
 import { Y, inward, setFlipped } from '../systems/Orientation';
 
@@ -51,6 +54,12 @@ export class GameScene extends Phaser.Scene {
   private tutorial: Tutorial | null = null;
   private menu: PauseMenu | null = null;
   private picker: DifficultyPicker | null = null;
+  private shop: Shop | null = null;
+  private pill!: DiamondPill;
+  /** 這一局已經用鑽石續命幾次 */
+  private continuesUsed = 0;
+  /** 結算畫面上的物件，續命時一起拿掉 */
+  private endScreen: Phaser.GameObjects.GameObject[] = [];
   private paused = false;
   private pausedTweens: Phaser.Tweens.Tween[] = [];
 
@@ -66,6 +75,9 @@ export class GameScene extends Phaser.Scene {
     this.tutorial = null;
     this.menu = null;
     this.picker = null;
+    this.shop = null;
+    this.continuesUsed = 0;
+    this.endScreen = [];
     this.paused = false;
     // 從暫停選單重新開始時，確保時鐘與物理不是暫停狀態
     this.time.paused = false;
@@ -77,11 +89,12 @@ export class GameScene extends Phaser.Scene {
     this.platform = new Platform(this);
     this.carriage = new Carriage(this);
     this.hud = new Hud(this);
+    this.pill = new DiamondPill(this, () => this.openShop());
 
     this.input2 = new PushInput(
       this,
       {
-        canInteract: () => this.phase === 'boarding' && !this.paused && !this.tutorial && !this.menu && !this.picker,
+        canInteract: () => this.phase === 'boarding' && !this.paused && !this.tutorial && !this.menu && !this.picker && !this.shop,
         passengers: () => this.passengers,
         isDraggable: (p) => !this.carriage.isInside(p) || this.carriage.isInDoorway(p),
         isInside: (p) => this.carriage.isInside(p),
@@ -100,7 +113,7 @@ export class GameScene extends Phaser.Scene {
     this.modeBtn = new Button(this, 486, by, 276, 84, '', 0x475569, () => this.toggleMode());
     new Button(this, 668, by, 72, 84, t('pause'), 0xf59e0b, () => this.openPauseMenu(), 34);
     this.updateModeButton();
-    this.broadcastBtn.setEnabled(false);
+    this.updateBroadcastButton();
 
     this.add
       .text(L.width / 2, L.height - 16, t('credit'), { fontFamily: 'sans-serif', fontSize: '16px', color: '#6b7a99' })
@@ -121,6 +134,7 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
     });
     this.hud.setStation(0);
+    PlatformBridge.sendReady();
     this.openPicker();
   }
 
@@ -159,7 +173,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openPauseMenu() {
-    if (this.menu || this.tutorial || this.picker || this.phase === 'ended') return;
+    if (this.menu || this.tutorial || this.picker || this.shop || this.phase === 'ended') return;
     this.pauseGame();
     const close = () => {
       this.menu?.destroy();
@@ -184,6 +198,28 @@ export class GameScene extends Phaser.Scene {
       },
       onRestart: () => this.scene.restart(),
     });
+  }
+
+  /** 遊戲內商店：開著時遊戲暫停；切到背景再回來也不會自己恢復（等付款結果時一樣） */
+  private openShop() {
+    if (this.shop || this.menu || this.tutorial || this.picker) return;
+    const pausedByShop = !this.paused;
+    this.pauseGame();
+    this.shop = new Shop(this, () => {
+      this.shop?.destroy();
+      this.shop = null;
+      if (pausedByShop) this.resumeGame();
+    });
+  }
+
+  /** 扣鑽石；不夠就開商店並回傳 false */
+  private spendDiamonds(n: number): boolean {
+    if (!Settings.spendDiamonds(n)) {
+      this.openShop();
+      return false;
+    }
+    this.hud.popup(this.pill.x, this.pill.popupY, t('diamondsSpent', { n }), '#7dd3fc', 28);
+    return true;
   }
 
   private pauseGame() {
@@ -297,7 +333,7 @@ export class GameScene extends Phaser.Scene {
     this.timeTotal = doorSeconds(this.station);
     this.timeLeft = this.timeTotal;
     this.broadcastsLeft = broadcastPerStation();
-    this.broadcastBtn.setEnabled(true);
+    this.updateBroadcastButton();
     this.passengers.forEach((p) => (p.jamCount = 0));
     if (this.stationIndex <= 1) {
       this.hud.setHint(`${this.input2.mode === 'drag' ? t('hintDrag') : t('hintSling')}\n${t('hintTap')}`);
@@ -312,7 +348,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.phase = 'closing';
     this.input2.cancel();
-    this.broadcastBtn.setEnabled(false);
+    this.updateBroadcastButton();
     this.hud.setHint(null);
     this.hud.setTimer(0, 0);
     this.carriage.setSolid(true);
@@ -426,16 +462,16 @@ export class GameScene extends Phaser.Scene {
   private endGame(completed: boolean) {
     this.phase = 'ended';
     this.input2.cancel();
-    this.broadcastBtn.setEnabled(false);
+    this.updateBroadcastButton();
     this.hud.setTimer(0, 0);
     const shade = this.add.rectangle(0, 0, L.width, L.height, 0x0b1222, 0.72).setOrigin(0).setDepth(90);
     shade.setInteractive(); // 擋住下面的操作
     const title = completed ? t('routeDoneTitle') : t('gameOverTitle');
-    this.add
+    const titleText = this.add
       .text(L.width / 2, 470, title, { fontFamily: 'sans-serif', fontSize: '60px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setDepth(91);
-    this.add
+    const scoreText = this.add
       .text(L.width / 2, 570, t('finalScore', { s: this.scoring.score }), {
         fontFamily: 'sans-serif',
         fontSize: '40px',
@@ -449,9 +485,12 @@ export class GameScene extends Phaser.Scene {
     const levelName = difficultyText(level).name;
     const isNewBest = Settings.submitBest(level, this.scoring.score);
     const small = { fontFamily: 'sans-serif', fontSize: '28px', color: '#cfd9ee' };
-    this.add.text(L.width / 2, 640, t('difficultyCurrent', { difficulty: levelName }), small).setOrigin(0.5).setDepth(91);
+    const diffText = this.add
+      .text(L.width / 2, 640, t('difficultyCurrent', { difficulty: levelName }), small)
+      .setOrigin(0.5)
+      .setDepth(91);
     const bestLine = t('bestOf', { difficulty: levelName, s: Settings.getBest(level) });
-    this.add
+    const bestText = this.add
       .text(L.width / 2, 690, isNewBest ? `${bestLine}  ${t('newBest')}` : bestLine, {
         ...small,
         color: isNewBest ? '#7ee081' : '#cfd9ee',
@@ -459,7 +498,44 @@ export class GameScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(91);
-    new Button(this, L.width / 2, 800, 320, 96, t('playAgain'), 0x2f80d1, () => this.scene.restart()).setDepth(92);
+    this.endScreen = [shade, titleText, scoreText, diffText, bestText];
+    // 滿意度歸零：一局限續一次，用過就不畫
+    const canContinue = !completed && this.continuesUsed < CONFIG.diamonds.continuesPerRound;
+    if (canContinue) {
+      const label = t('continueWithDiamonds', { n: CONFIG.diamonds.continueCost });
+      this.endScreen.push(new Button(this, L.width / 2, 800, 320, 96, label, 0x16a34a, () => this.continueRound()).setDepth(92));
+    }
+    const again = new Button(this, L.width / 2, canContinue ? 916 : 800, 320, 96, t('playAgain'), 0x2f80d1, () =>
+      this.scene.restart(),
+    ).setDepth(92);
+    this.endScreen.push(again);
+  }
+
+  /** 用鑽石續命：滿意度回到起始值的一定比例，這一站重新開門 */
+  private continueRound() {
+    if (this.phase !== 'ended' || this.shop || this.continuesUsed >= CONFIG.diamonds.continuesPerRound) return;
+    if (!this.spendDiamonds(CONFIG.diamonds.continueCost)) return;
+    this.continuesUsed++;
+    this.endScreen.forEach((o) => o.destroy());
+    this.endScreen = [];
+    const ratio = CONFIG.diamonds.continueSatisfactionRatio;
+    this.scoring.revive(ratio);
+    this.refreshHud();
+    this.hud.popup(L.width / 2, Y((L.carriage.top + L.carriage.bottom) / 2), t('continued', { n: Math.round(ratio * 100) }), '#7ee081', 34);
+
+    // 這一站沒上車的人再給一次機會（settle 時已經把 isNew 清掉）
+    for (const p of this.passengers) {
+      if (p.active && !p.leaving && !this.carriage.isInside(p)) p.isNew = true;
+    }
+    this.phase = 'opening';
+    this.carriage.setSolid(false);
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: CONFIG.door.openAnimMs,
+      onUpdate: (tw) => this.carriage.setOpen(tw.getValue() ?? 0),
+      onComplete: () => this.startBoarding(),
+    });
   }
 
   // ───────────────────────── 玩家動作 ─────────────────────────
@@ -479,10 +555,24 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 這一站的廣播用完時改成「再一次 💎N」，仍然可以按 */
+  private updateBroadcastButton() {
+    const boarding = this.phase === 'boarding';
+    this.broadcastBtn.setEnabled(boarding);
+    this.broadcastBtn.setText(
+      boarding && this.broadcastsLeft <= 0 ? t('broadcastAgain', { n: CONFIG.diamonds.broadcastCost }) : t('broadcast'),
+    );
+  }
+
   private broadcast() {
-    if (this.phase !== 'boarding' || this.broadcastsLeft <= 0) return;
+    if (this.phase !== 'boarding') return;
+    if (this.broadcastsLeft <= 0) {
+      // 多買一次廣播；鑽石不夠就開商店
+      if (!this.spendDiamonds(CONFIG.diamonds.broadcastCost)) return;
+      this.broadcastsLeft++;
+    }
     this.broadcastsLeft--;
-    this.broadcastBtn.setEnabled(this.broadcastsLeft > 0);
+    this.updateBroadcastButton();
     for (const p of this.inside()) {
       const v = p.getVelocity();
       // 離車門越近推越大力
