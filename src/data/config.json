@@ -42,12 +42,12 @@
   "shop": {
     "paymentTimeoutMs": 120000,
     "products": [
-      { "id": "d60", "diamonds": 60, "price": 33, "currency": "TWD" },
-      { "id": "d300", "diamonds": 300, "price": 170, "currency": "TWD" },
-      { "id": "d680", "diamonds": 680, "price": 330, "currency": "TWD" },
-      { "id": "d1980", "diamonds": 1980, "price": 990, "currency": "TWD" },
-      { "id": "d3280", "diamonds": 3280, "price": 1690, "currency": "TWD" },
-      { "id": "d6480", "diamonds": 6480, "price": 3300, "currency": "TWD" }
+      { "id": "com.coffee.mrt_30", "diamonds": 60, "price": 30, "currency": "TWD" },
+      { "id": "com.coffee.mrt_60", "diamonds": 120, "price": 60, "currency": "TWD" },
+      { "id": "com.coffee.mrt_90", "diamonds": 180, "price": 90, "currency": "TWD" },
+      { "id": "com.coffee.mrt_200", "diamonds": 400, "price": 200, "currency": "TWD" },
+      { "id": "com.coffee.mrt_500", "diamonds": 998, "price": 499, "currency": "TWD" },
+      { "id": "com.coffee.mrt_800", "diamonds": 1598, "price": 799, "currency": "TWD" }
     ]
   },
   "platform": {

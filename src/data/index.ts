@@ -203,3 +203,9 @@ export function priceText(p: Product): string {
   const key = `currency_${p.currency}` as keyof typeof stringsJson;
   return key in STRINGS ? t(key, { p: p.price.toLocaleString() }) : `${p.currency} ${p.price}`;
 }
+
+/** 品項名稱：strings.json 的 product.<id>，沒有就不顯示 */
+export function productName(p: Product): string {
+  const key = `product.${p.id}` as keyof typeof stringsJson;
+  return key in STRINGS ? STRINGS[key] : '';
+}

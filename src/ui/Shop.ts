@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG, PRODUCTS, priceText, t } from '../data';
+import { CONFIG, PRODUCTS, priceText, productName, t } from '../data';
 import { Settings } from '../systems/Settings';
 import { PlatformBridge, type PaymentOutcome, type PaymentStatus } from '../systems/PlatformBridge';
 import { Button } from './Button';
@@ -54,8 +54,9 @@ export class Shop extends Phaser.GameObjects.Container {
     PRODUCTS.forEach((p, i) => {
       const x = colX[i % 2];
       const y = top + 260 + Math.floor(i / 2) * 170;
-      const label = `${t('shopItem', { n: p.diamonds.toLocaleString() })}\n${priceText(p)}`;
-      this.items.push(new Button(scene, x, y, 272, 148, label, ITEM, () => this.buy(p.id), 32));
+      // 名稱（平台的商品名稱）、鑽石數量、價格
+      const lines = [productName(p), t('shopItem', { n: p.diamonds.toLocaleString() }), priceText(p)].filter(Boolean);
+      this.items.push(new Button(scene, x, y, 272, 148, lines.join('\n'), ITEM, () => this.buy(p.id), 28));
     });
 
     this.message = text(top + 770, '', 28, MSG.info);

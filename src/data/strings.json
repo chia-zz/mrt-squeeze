@@ -74,5 +74,11 @@
   "close": "✕",
   "broadcastAgain": "📢 再一次 💎{n}",
   "continueWithDiamonds": "💎{n} 繼續",
-  "continued": "再拚一次！滿意度回到 {n}%"
+  "continued": "再拚一次！滿意度回到 {n}%",
+  "product.com.coffee.mrt_30": "單程票卡",
+  "product.com.coffee.mrt_60": "來回票卡",
+  "product.com.coffee.mrt_90": "一日票卡",
+  "product.com.coffee.mrt_200": "七日周遊券",
+  "product.com.coffee.mrt_500": "單月票卡",
+  "product.com.coffee.mrt_800": "無限暢遊票卡"
 }

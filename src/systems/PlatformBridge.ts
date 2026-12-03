@@ -104,10 +104,11 @@ function handleEnvelope(data: unknown) {
   pending.delete(requestId);
   window.clearTimeout(req.timer);
 
+  // DEMO：目前由前端加鑽石，只供測試。
   // TODO: 正式版由平台通知遊戲伺服器發放，前端收到結果只重新讀餘額
   let diamonds = 0;
   if (status === 'success') {
-    // 不信訊息裡的數量，依自己的品項表加
+    // 不信訊息裡的數量，依自己的品項表（config.json shop.products 的 diamonds）加
     diamonds = findProduct(req.productId)?.diamonds ?? 0;
     Settings.addDiamonds(diamonds);
   }
