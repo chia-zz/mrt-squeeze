@@ -383,6 +383,7 @@ jobs:
 | 難度 | 加入簡單／普通／困難，現行數值定為「困難」，預設「普通」 | 見「難度」一節；數值放 `difficulty.json`，最高分依難度分開記 |
 | 美術改用 emoji | 乘客與之後新增的乘客種類都用 emoji，不用 irasutoya，不新增圖片素材 | 拿掉 irasutoya 授權、20 張上限、sprite atlas 的規定；各裝置 emoji 長相不同，乘客類型改靠底色與體積辨識 |
 | 鑽石與儲值 | 加入，模擬接遊戲平台的儲值視窗 | 鑽石用來多買廣播（💎20）與滿意度歸零續命（💎60，一局一次）；遊戲內商店點品項用 `postMessage` 叫平台的儲值視窗，只做遊戲端；數值與品項放 `config.json`，通訊集中在 `systems/PlatformBridge.ts` |
+| 平台身分 | 不做登入畫面，接收平台帶來的 `#token=<JWT>`；在平台外框裡驗證失敗就擋下，請玩家回平台重開 | 用平台的 H5 SDK（複製在 `src/vendor/game-platform-sdk/`）：`getLoginTicket` 取票、`verifyToken` 在前端驗簽（ES256、aud＝`g_41`、iss＝`gameplatform`）；通過後 `sub` 記在 sessionStorage，重新整理不再重新驗票；存檔 key 依 `sub` 分帳號；付款改用 `sdk.pay({ productCode, roleId: sub })`；不在平台外框裡（本機開發）當訪客，沿用不分帳號的存檔；沒有後端，鑽石由前端發放，只能當示範 |
 
 - [x] 確認遊戲名稱
 - [x] 列出路線的諧音站名

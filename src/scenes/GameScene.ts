@@ -28,7 +28,6 @@ import { PauseMenu } from '../ui/PauseMenu';
 import { DifficultyPicker } from '../ui/DifficultyPicker';
 import { Shop } from '../ui/Shop';
 import { DiamondPill } from '../ui/DiamondPill';
-import { PlatformBridge } from '../systems/PlatformBridge';
 import { Settings, type CarriagePos } from '../systems/Settings';
 import { Y, inward, setFlipped } from '../systems/Orientation';
 
@@ -134,7 +133,6 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
     });
     this.hud.setStation(0);
-    PlatformBridge.sendReady();
     this.openPicker();
   }
 

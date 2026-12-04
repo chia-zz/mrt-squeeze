@@ -51,6 +51,12 @@
     ]
   },
   "platform": {
-    "allowedOrigins": ["http://localhost:5173", "http://127.0.0.1:5173", "https://test.is520.com"]
+    "gameId": "g_41",
+    "allowedOrigins": ["https://test.is520.com", "http://localhost:5173", "http://127.0.0.1:5173"],
+    "identity": {
+      "issuer": "gameplatform",
+      "jwksUrl": "https://sdkapi.is520.com/v1/h5/jwks",
+      "leewaySec": 30
+    }
   }
 }

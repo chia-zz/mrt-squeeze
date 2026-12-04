@@ -119,6 +119,7 @@ export class Shop extends Phaser.GameObjects.Container {
     if (o.status === 'success') this.say(t('paySuccess', { n: o.diamonds.toLocaleString() }), MSG.ok);
     else if (o.status === 'failed') this.say(t('payFailed'), MSG.bad);
     else if (o.status === 'cancelled') this.say(t('payCancelled'), MSG.info);
+    else if (o.status === 'pending') this.say(t('payPending'), MSG.info);
     else this.say(t('payTimeout'), MSG.bad);
   }
 

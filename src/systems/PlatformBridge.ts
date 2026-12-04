@@ -1,21 +1,16 @@
 import { CONFIG, findProduct } from '../data';
+import { init, type GamePlatformSdk, type PayStatus } from '../vendor/game-platform-sdk/game-platform-sdk.mjs';
+import { Identity } from './Identity';
 import { Settings } from './Settings';
 
 /**
- * 跟遊戲平台外框（iframe 的上一層）溝通。整個遊戲只有這裡碰 postMessage。
+ * 跟遊戲平台外框溝通。整個遊戲只有這裡碰平台的 H5 SDK（src/vendor/game-platform-sdk）。
+ * postMessage、判斷外框網域、清網址上的 token 都交給 SDK。
  *
- * 信封格式：{ source, version: 1, type, requestId?, payload? }
- *  遊戲 → 平台  ready          {}
- *  遊戲 → 平台  payment:open   { productId }（只帶 id，金額以平台為準）
- *  平台 → 遊戲  payment:result { productId, status: success|failed|cancelled, orderId? }
+ *  付款：sdk.pay({ productCode, roleId })，結果 success | failed | cancelled | pending
  */
 
-const SELF = 'mrt-squeeze';
-const PLATFORM = 'game-platform';
-const VERSION = 1;
-const STATUSES = ['success', 'failed', 'cancelled'] as const;
-
-export type PaymentStatus = (typeof STATUSES)[number];
+export type PaymentStatus = PayStatus;
 
 /** platform：在平台外框裡；mock：本機模擬付款（?mockPay=1）；none：不能儲值 */
 export type PayMode = 'platform' | 'mock' | 'none';
@@ -30,118 +25,75 @@ export interface PaymentOutcome {
   orderId?: string;
 }
 
-interface Envelope {
-  source: string;
-  version: number;
-  type: string;
-  requestId?: string;
-  payload?: Record<string, unknown>;
-}
-
 interface Pending {
   productId: string;
   timer: number;
   timedOut: boolean;
 }
 
-let initialized = false;
-let readySent = false;
-/** 平台的 origin（從 referrer 取、且在白名單裡）；null = 不在平台裡 */
-let parentOrigin: string | null = null;
+let sdk: GamePlatformSdk | null = null;
+let initPromise: Promise<void> | null = null;
 let mockPay = false;
 const pending = new Map<string, Pending>();
-const handled = new Set<string>();
 const listeners = new Set<(o: PaymentOutcome) => void>();
-
-function isAllowed(origin: string): boolean {
-  return CONFIG.platform.allowedOrigins.includes(origin);
-}
-
-function resolveParentOrigin(): string | null {
-  if (window.parent === window) return null;
-  try {
-    const origin = new URL(document.referrer).origin;
-    return isAllowed(origin) ? origin : null;
-  } catch {
-    return null;
-  }
-}
 
 function newRequestId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function send(type: string, payload: Record<string, unknown> = {}, requestId?: string): boolean {
-  if (!parentOrigin) return false;
-  const msg: Envelope = { source: SELF, version: VERSION, type, payload };
-  if (requestId) msg.requestId = requestId;
-  // targetOrigin 一律是白名單裡的平台 origin，不用 '*'
-  window.parent.postMessage(msg, parentOrigin);
-  return true;
 }
 
 function emit(o: PaymentOutcome) {
   listeners.forEach((fn) => fn(o));
 }
 
-/** 平台回傳與模擬付款都走這一段 */
-function handleEnvelope(data: unknown) {
-  if (!data || typeof data !== 'object') return;
-  const msg = data as Partial<Envelope>;
-  if (msg.source !== PLATFORM || msg.version !== VERSION) return;
-  if (msg.type !== 'payment:result') return;
-  const requestId = msg.requestId;
-  if (typeof requestId !== 'string' || handled.has(requestId)) return;
+/** 平台回傳與模擬付款都走這一段；同一個 requestId 只處理一次 */
+function finish(requestId: string, status: PaymentStatus, orderId?: string) {
   const req = pending.get(requestId);
   if (!req) return;
-  const payload = msg.payload ?? {};
-  const status = payload.status;
-  if (typeof status !== 'string' || !(STATUSES as readonly string[]).includes(status)) return;
-  if (payload.productId !== req.productId) return;
-
-  // 同一個 requestId 只處理一次
-  handled.add(requestId);
   pending.delete(requestId);
   window.clearTimeout(req.timer);
 
-  // DEMO：目前由前端加鑽石，只供測試。
-  // TODO: 正式版由平台通知遊戲伺服器發放，前端收到結果只重新讀餘額
+  // DEMO：沒有遊戲伺服器，由前端加鑽石，只供測試（玩家可以自己改）。
+  // TODO: 正式版由平台呼叫遊戲伺服器的 /deliveries 發放，前端收到結果只重新讀餘額
   let diamonds = 0;
   if (status === 'success') {
-    // 不信訊息裡的數量，依自己的品項表（config.json shop.products 的 diamonds）加
+    // 依自己的品項表（config.json shop.products 的 diamonds）加
     diamonds = findProduct(req.productId)?.diamonds ?? 0;
     Settings.addDiamonds(diamonds);
   }
-  const orderId = typeof payload.orderId === 'string' ? payload.orderId : undefined;
-  emit({ requestId, productId: req.productId, status: status as PaymentStatus, diamonds, orderId });
-}
-
-function onMessage(e: MessageEvent) {
-  if (e.source !== window.parent || window.parent === window) return;
-  if (!isAllowed(e.origin)) return;
-  handleEnvelope(e.data);
+  emit({ requestId, productId: req.productId, status, diamonds, orderId });
 }
 
 export const PlatformBridge = {
-  /** 程式一啟動就呼叫（main.ts） */
-  init() {
-    if (initialized) return;
-    initialized = true;
-    parentOrigin = resolveParentOrigin();
-    mockPay = new URLSearchParams(window.location.search).get('mockPay') === '1';
-    window.addEventListener('message', onMessage);
-    if (import.meta.env.DEV) console.info('[platform]', { parentOrigin, mockPay, mode: PlatformBridge.mode });
+  /** 程式一啟動就呼叫（main.ts）；Identity 會等它完成 */
+  init(): Promise<void> {
+    if (!initPromise) {
+      mockPay = new URLSearchParams(window.location.search).get('mockPay') === '1';
+      initPromise = init({ gameId: CONFIG.platform.gameId, platformOrigins: CONFIG.platform.allowedOrigins })
+        .then((s) => {
+          sdk = s.inFrame ? s : null;
+        })
+        .catch((e: unknown) => {
+          console.error('[platform] SDK init failed', e);
+        })
+        .then(() => {
+          if (import.meta.env.DEV) console.info('[platform]', { origin: sdk?.platformOrigin ?? null, mode: PlatformBridge.mode });
+        });
+    }
+    return initPromise;
   },
 
-  /** 遊戲載完送一次 */
-  sendReady() {
-    if (readySent) return;
-    readySent = true;
-    send('ready');
+  /** 在平台外框裡才有；不在外框裡是 null */
+  get sdk(): GamePlatformSdk | null {
+    return sdk;
+  },
+
+  /** 是否在白名單裡的平台外框中 */
+  get inPlatform(): boolean {
+    return sdk !== null;
   },
 
   get mode(): PayMode {
-    if (parentOrigin) return 'platform';
+    if (sdk) return 'platform';
     // 本機測試用的模擬付款：只在網址帶 ?mockPay=1 時生效
     if (mockPay) return 'mock';
     return 'none';
@@ -160,26 +112,26 @@ export const PlatformBridge = {
       emit({ requestId, productId, status: 'timeout', diamonds: 0 });
     }, CONFIG.shop.paymentTimeoutMs);
     pending.set(requestId, { productId, timer, timedOut: false });
-    if (mode === 'platform') send('payment:open', { productId }, requestId);
+
+    if (mode === 'platform' && sdk) {
+      // 這款遊戲沒有角色，用平台玩家 id（sub）當 roleId；金額以平台為準，只帶商品 ID
+      const roleId = Identity.sub ?? undefined;
+      sdk
+        .pay({ productCode: productId, roleId })
+        .then((r) => finish(requestId, r.status, r.orderId))
+        .catch((e: unknown) => {
+          // PAYMENT_IN_PROGRESS（上一筆逾時後還沒回來）、外框沒回應等
+          console.warn('[platform] pay failed', e);
+          finish(requestId, 'failed');
+        });
+    }
     return requestId;
   },
 
-  /** 模擬付款的三顆鈕：組成跟平台一樣的訊息，走同一段收結果的程式碼 */
+  /** 模擬付款的按鈕：走同一段收結果的程式碼 */
   mockRespond(requestId: string, status: PaymentStatus) {
     if (PlatformBridge.mode !== 'mock') return;
-    const req = pending.get(requestId);
-    if (!req) return;
-    handleEnvelope({
-      source: PLATFORM,
-      version: VERSION,
-      type: 'payment:result',
-      requestId,
-      payload: {
-        productId: req.productId,
-        status,
-        ...(status === 'success' ? { orderId: `mock-${requestId}` } : {}),
-      },
-    } satisfies Envelope);
+    finish(requestId, status, status === 'success' ? `mock-${requestId}` : undefined);
   },
 
   /** 訂閱付款結果；回傳取消訂閱的函式 */

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { CONFIG, PASSENGERS, passengerTexture, useEmoji, variantCount, type PassengerType } from '../data';
+import { CONFIG, PASSENGERS, passengerTexture, t, useEmoji, variantCount, type PassengerType } from '../data';
+import { Identity } from '../systems/Identity';
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
 
@@ -18,7 +19,34 @@ export class BootScene extends Phaser.Scene {
       }
     }
     this.makePlatformTile();
-    this.scene.start('Game');
+    // 身分確定後才進遊戲：存檔 key 要依 sub 決定
+    Identity.ready().then((id) => {
+      if (id.kind === 'blocked') this.showBlocked();
+      else this.scene.start('Game');
+    });
+  }
+
+  /** 在平台外框裡卻沒有有效身分：擋下，請玩家回平台重開 */
+  private showBlocked() {
+    const { width, height } = CONFIG.layout;
+    this.add
+      .text(width / 2, height / 2 - 60, t('authBlockedTitle'), {
+        fontFamily: 'sans-serif',
+        fontSize: '44px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        align: 'center',
+      })
+      .setOrigin(0.5);
+    this.add
+      .text(width / 2, height / 2 + 40, t('authBlockedBody'), {
+        fontFamily: 'sans-serif',
+        fontSize: '30px',
+        color: '#c9d2e8',
+        align: 'center',
+        lineSpacing: 12,
+      })
+      .setOrigin(0.5);
   }
 
   /** emoji 版：淡色底（看得出碰撞範圍與乘客類型）＋ emoji ＋ 小配件 */

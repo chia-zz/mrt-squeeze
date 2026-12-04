@@ -1,13 +1,22 @@
 import { CONFIG, DIFFICULTY, isDifficulty, type DifficultyLevel, type PushMode } from '../data';
+import { Identity } from './Identity';
 
-/** 存在 localStorage 的玩家偏好；讀寫失敗（無痕模式等）就用預設值 */
+/**
+ * 存在 localStorage 的玩家偏好；讀寫失敗（無痕模式等）就用預設值。
+ * 平台玩家的 key 加上 `u.<sub>.`，每個平台帳號各自一份；訪客沿用原本不分帳號的 key。
+ */
+function prefix(): string {
+  const sub = Identity.sub;
+  return sub ? `mrt-squeeze.u.${encodeURIComponent(sub)}.` : 'mrt-squeeze.';
+}
+
 const KEYS = {
-  mode: 'mrt-squeeze.pushMode',
-  tutorial: 'mrt-squeeze.tutorialSeen',
-  carriage: 'mrt-squeeze.carriagePos',
-  difficulty: 'mrt-squeeze.difficulty',
-  best: (level: DifficultyLevel) => `mrt-squeeze.best.${level}`,
-  diamonds: 'mrt-squeeze.diamonds',
+  get mode() { return `${prefix()}pushMode`; },
+  get tutorial() { return `${prefix()}tutorialSeen`; },
+  get carriage() { return `${prefix()}carriagePos`; },
+  get difficulty() { return `${prefix()}difficulty`; },
+  best: (level: DifficultyLevel) => `${prefix()}best.${level}`,
+  get diamonds() { return `${prefix()}diamonds`; },
 };
 
 // TODO: 接 SDK 後餘額以遊戲伺服器為準，不存 localStorage
