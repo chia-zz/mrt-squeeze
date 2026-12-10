@@ -7,6 +7,8 @@ import { PlatformBridge } from './systems/PlatformBridge';
 
 // 啟動平台 SDK（判斷是否在平台外框裡、通知外框 ready）
 PlatformBridge.init();
+// 先跟平台要商品清單（名稱、價格），開商店時就不用等
+void PlatformBridge.loadProducts();
 // 接收平台帶來的玩家身分（#token=…）；BootScene 會等它驗完
 Identity.init();
 

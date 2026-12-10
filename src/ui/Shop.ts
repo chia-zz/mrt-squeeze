@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG, PRODUCTS, priceText, productName, t } from '../data';
+import { CONFIG, PRODUCTS, priceText, productName, t, type Product, type ProductOverride } from '../data';
 import { Settings } from '../systems/Settings';
 import { PlatformBridge, type PaymentOutcome, type PaymentStatus } from '../systems/PlatformBridge';
 import { Button } from './Button';
@@ -8,6 +8,13 @@ const L = CONFIG.layout;
 const FONT = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
 const ITEM = 0x2f80d1;
 const MSG = { ok: '#16a34a', bad: '#dc2626', info: '#475569' };
+
+/** 品項按鈕文字：名稱、鑽石數量、價格 */
+function itemLabel(p: Product, platform?: ProductOverride): string {
+  return [productName(p, platform), t('shopItem', { n: p.diamonds.toLocaleString() }), priceText(p, platform)]
+    .filter(Boolean)
+    .join('\n');
+}
 
 /**
  * 遊戲內商店：餘額、儲值品項（2 欄）。點品項 → PlatformBridge 叫平台的儲值視窗。
@@ -54,9 +61,12 @@ export class Shop extends Phaser.GameObjects.Container {
     PRODUCTS.forEach((p, i) => {
       const x = colX[i % 2];
       const y = top + 260 + Math.floor(i / 2) * 170;
-      // 名稱（平台的商品名稱）、鑽石數量、價格
-      const lines = [productName(p), t('shopItem', { n: p.diamonds.toLocaleString() }), priceText(p)].filter(Boolean);
-      this.items.push(new Button(scene, x, y, 272, 148, lines.join('\n'), ITEM, () => this.buy(p.id), 28));
+      this.items.push(new Button(scene, x, y, 272, 148, itemLabel(p), ITEM, () => this.buy(p.id), 28));
+    });
+    // 先顯示 config.json 的價格；平台的商品清單回來後換成平台的名稱與價格
+    void PlatformBridge.loadProducts().then((map) => {
+      if (!this.active || map.size === 0) return;
+      PRODUCTS.forEach((p, i) => this.items[i].setText(itemLabel(p, map.get(p.id))));
     });
 
     this.message = text(top + 770, '', 28, MSG.info);

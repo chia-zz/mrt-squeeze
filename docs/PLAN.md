@@ -384,6 +384,7 @@ jobs:
 | 美術改用 emoji | 乘客與之後新增的乘客種類都用 emoji，不用 irasutoya，不新增圖片素材 | 拿掉 irasutoya 授權、20 張上限、sprite atlas 的規定；各裝置 emoji 長相不同，乘客類型改靠底色與體積辨識 |
 | 鑽石與儲值 | 加入，模擬接遊戲平台的儲值視窗 | 鑽石用來多買廣播（💎20）與滿意度歸零續命（💎60，一局一次）；遊戲內商店點品項用 `postMessage` 叫平台的儲值視窗，只做遊戲端；數值與品項放 `config.json`，通訊集中在 `systems/PlatformBridge.ts` |
 | 平台身分 | 不做登入畫面，接收平台帶來的 `#token=<JWT>`；在平台外框裡驗證失敗就擋下，請玩家回平台重開 | 用平台的 H5 SDK（複製在 `src/vendor/game-platform-sdk/`）：`getLoginTicket` 取票、`verifyToken` 在前端驗簽（ES256、aud＝`g_41`、iss＝`gameplatform`）；通過後 `sub` 記在 sessionStorage，重新整理不再重新驗票；存檔 key 依 `sub` 分帳號；付款改用 `sdk.pay({ productCode, roleId: sub })`；不在平台外框裡（本機開發）當訪客，沿用不分帳號的存檔；沒有後端，鑽石由前端發放，只能當示範 |
+| 平台商品與待辦 | 商店顯示平台 `getProducts()` 的名稱與價格，拿不到時用 `config.json`；鑽石數量仍以 `config.json` 為準 | 登入票驗不過時用 `getLoginTicket({ refresh: true })` 跟外框要新票再驗一次。**等平台通知上線日再改（平台、後端、遊戲同一天換）**：① 遊戲識別碼改 App ID：`config.json` 的 `platform.gameId` 改成 `test_41`、`init({ appId })`，登入票 `aud` 變 `test_41`，舊 session 會因 `aud` 檢查自動失效重驗；② SDK 改用網址引用 `https://test.is520.com/sdk/h5/v1/game-platform-sdk.js`（或 ESM 版），拿掉 `src/vendor/game-platform-sdk/` |
 
 - [x] 確認遊戲名稱
 - [x] 列出路線的諧音站名

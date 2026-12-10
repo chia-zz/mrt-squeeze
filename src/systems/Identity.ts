@@ -70,10 +70,20 @@ async function resolve(): Promise<IdentityState> {
     if (sub) return { kind: 'player', sub };
   }
 
+  const cfg = CONFIG.platform.identity;
+  const verify = async (refresh: boolean) => {
+    const { ticket } = await sdk.getLoginTicket({ refresh });
+    return sdk.verifyToken(ticket, { jwksUrl: cfg.jwksUrl, issuer: cfg.issuer, leeway: cfg.leewaySec });
+  };
   try {
-    const { ticket } = await sdk.getLoginTicket();
-    const cfg = CONFIG.platform.identity;
-    const claims = await sdk.verifyToken(ticket, { jwksUrl: cfg.jwksUrl, issuer: cfg.issuer, leeway: cfg.leewaySec });
+    let claims;
+    try {
+      claims = await verify(false);
+    } catch (e) {
+      // SDK 先給網址或快取裡的票，可能已過期：跟外框要一張新的再驗一次
+      if (import.meta.env.DEV) console.info('[identity] cached ticket rejected, refreshing', e);
+      claims = await verify(true);
+    }
     saveSession(claims.sub);
     return { kind: 'player', sub: claims.sub };
   } catch (e) {

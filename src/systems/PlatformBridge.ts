@@ -1,5 +1,10 @@
 import { CONFIG, findProduct } from '../data';
-import { init, type GamePlatformSdk, type PayStatus } from '../vendor/game-platform-sdk/game-platform-sdk.mjs';
+import {
+  init,
+  type GamePlatformSdk,
+  type PayStatus,
+  type Product as PlatformProduct,
+} from '../vendor/game-platform-sdk/game-platform-sdk.mjs';
 import { Identity } from './Identity';
 import { Settings } from './Settings';
 
@@ -8,7 +13,10 @@ import { Settings } from './Settings';
  * postMessage、判斷外框網域、清網址上的 token 都交給 SDK。
  *
  *  付款：sdk.pay({ productCode, roleId })，結果 success | failed | cancelled | pending
+ *  商品：sdk.getProducts()，商店顯示平台的名稱與價格（鑽石數量仍以 config.json 為準）
  */
+
+export type { PlatformProduct };
 
 export type PaymentStatus = PayStatus;
 
@@ -34,6 +42,7 @@ interface Pending {
 let sdk: GamePlatformSdk | null = null;
 let initPromise: Promise<void> | null = null;
 let mockPay = false;
+let productsPromise: Promise<Map<string, PlatformProduct>> | null = null;
 const pending = new Map<string, Pending>();
 const listeners = new Set<(o: PaymentOutcome) => void>();
 
@@ -97,6 +106,24 @@ export const PlatformBridge = {
     // 本機測試用的模擬付款：只在網址帶 ?mockPay=1 時生效
     if (mockPay) return 'mock';
     return 'none';
+  },
+
+  /**
+   * 平台後台的商品（名稱、價格）。不在平台裡或拿不到時回空的 Map，商店改用 config.json 的價格。
+   * 成功的結果會快取；失敗的下次開商店再試一次。
+   */
+  loadProducts(): Promise<Map<string, PlatformProduct>> {
+    if (!productsPromise) {
+      productsPromise = PlatformBridge.init()
+        .then(() => (sdk ? sdk.getProducts() : []))
+        .then((items) => new Map(items.map((p) => [p.productId, p])))
+        .catch((e: unknown) => {
+          console.warn('[platform] getProducts failed', e);
+          productsPromise = null;
+          return new Map<string, PlatformProduct>();
+        });
+    }
+    return productsPromise;
   },
 
   /** 送出儲值請求；回傳 requestId，不能儲值（不在平台裡、品項不存在）回傳 null */

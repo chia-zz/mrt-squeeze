@@ -198,14 +198,24 @@ export function findProduct(id: unknown): Product | undefined {
   return typeof id === 'string' ? PRODUCTS.find((p) => p.id === id) : undefined;
 }
 
-/** 價格字串：strings.json 有 currency_XXX 就用，沒有就「XXX 價格」 */
-export function priceText(p: Product): string {
-  const key = `currency_${p.currency}` as keyof typeof stringsJson;
-  return key in STRINGS ? t(key, { p: p.price.toLocaleString() }) : `${p.currency} ${p.price}`;
+/** 平台回傳的商品資料（getProducts）；有的話名稱、價格以平台為準 */
+export interface ProductOverride {
+  name?: string;
+  price: number;
+  currency: string;
 }
 
-/** 品項名稱：strings.json 的 product.<id>，沒有就不顯示 */
-export function productName(p: Product): string {
+/** 價格字串：strings.json 有 currency_XXX 就用，沒有就「XXX 價格」 */
+export function priceText(p: Product, platform?: ProductOverride): string {
+  const price = platform?.price ?? p.price;
+  const currency = platform?.currency ?? p.currency;
+  const key = `currency_${currency}` as keyof typeof stringsJson;
+  return key in STRINGS ? t(key, { p: price.toLocaleString() }) : `${currency} ${price}`;
+}
+
+/** 品項名稱：平台的商品名稱，否則 strings.json 的 product.<id>，都沒有就不顯示 */
+export function productName(p: Product, platform?: ProductOverride): string {
+  if (platform?.name) return platform.name;
   const key = `product.${p.id}` as keyof typeof stringsJson;
   return key in STRINGS ? STRINGS[key] : '';
 }
