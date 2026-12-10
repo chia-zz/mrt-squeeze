@@ -385,6 +385,7 @@ jobs:
 | 鑽石與儲值 | 加入，模擬接遊戲平台的儲值視窗 | 鑽石用來多買廣播（💎20）與滿意度歸零續命（💎60，一局一次）；遊戲內商店點品項用 `postMessage` 叫平台的儲值視窗，只做遊戲端；數值與品項放 `config.json`，通訊集中在 `systems/PlatformBridge.ts` |
 | 平台身分 | 不做登入畫面，接收平台帶來的 `#token=<JWT>`；在平台外框裡驗證失敗就擋下，請玩家回平台重開 | 用平台的 H5 SDK（複製在 `src/vendor/game-platform-sdk/`）：`getLoginTicket` 取票、`verifyToken` 在前端驗簽（ES256、aud＝`g_41`、iss＝`gameplatform`）；通過後 `sub` 記在 sessionStorage，重新整理不再重新驗票；存檔 key 依 `sub` 分帳號；付款改用 `sdk.pay({ productCode, roleId: sub })`；不在平台外框裡（本機開發）當訪客，沿用不分帳號的存檔；沒有後端，鑽石由前端發放，只能當示範 |
 | 平台商品與待辦 | 商店顯示平台 `getProducts()` 的名稱與價格，拿不到時用 `config.json`；鑽石數量仍以 `config.json` 為準 | 登入票驗不過時用 `getLoginTicket({ refresh: true })` 跟外框要新票再驗一次。**等平台通知上線日再改（平台、後端、遊戲同一天換）**：① 遊戲識別碼改 App ID：`config.json` 的 `platform.gameId` 改成 `test_41`、`init({ appId })`，登入票 `aud` 變 `test_41`，舊 session 會因 `aud` 檢查自動失效重驗；② SDK 改用網址引用 `https://test.is520.com/sdk/h5/v1/game-platform-sdk.js`（或 ESM 版），拿掉 `src/vendor/game-platform-sdk/` |
+| Android 測試 APK | 做一個測安裝、啟動用的 app，不上架；同一個 repo 的 `android/`，Kotlin + WebView 外殼 | 遊戲用 `npm run build:android`（相對路徑）整包放進 APK，不連網；app 裡沒有平台外框，當訪客玩、商店開模擬付款（`?mockPay=1`）；GitHub Actions 雲端打包，本機不裝 Android Studio；詳見 `docs/ANDROID.md` |
 
 - [x] 確認遊戲名稱
 - [x] 列出路線的諧音站名

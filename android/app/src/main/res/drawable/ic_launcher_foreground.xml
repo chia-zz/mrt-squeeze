@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108dp 自適應圖示的前景：列車正面。中間 66dp 是安全區 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 車身 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,30h28a8,8 0,0 1,8 8v30a8,8 0,0 1,-8 8h-28a8,8 0,0 1,-8 -8v-30a8,8 0,0 1,8 -8z" />
+    <!-- 車窗 -->
+    <path
+        android:fillColor="#1F2A44"
+        android:pathData="M39,37h30a2,2 0,0 1,2 2v14a2,2 0,0 1,-2 2h-30a2,2 0,0 1,-2 -2v-14a2,2 0,0 1,2 -2z" />
+    <!-- 車燈 -->
+    <path
+        android:fillColor="#F5B700"
+        android:pathData="M42,65m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <path
+        android:fillColor="#F5B700"
+        android:pathData="M66,65m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <!-- 輪子 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,76h6l-4,6h-6z M68,76h-6l4,6h6z" />
+</vector>
