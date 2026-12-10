@@ -21,7 +21,7 @@
 | 推 `android-v*` 標籤（例如 `android-v0.1.0`） | 另外建一個 GitHub Release，手機可以直接下載 APK |
 | Actions 頁面按「Run workflow」 | 跟推上分支一樣 |
 
-版本號（versionCode）用 Actions 的執行次數，每次都會遞增，新版才能直接蓋過舊版安裝。
+版本碼（versionCode）＝ 1000 ＋ Actions 的執行次數，每次都會遞增，新版才能直接蓋過舊版安裝；從 1000 起跳是因為測試平台要求版本碼大於平台上現有的版本（101）。版本名稱（versionName）跟著 `package.json` 的 `version`。
 
 ### 簽章金鑰（只要設定一次）
 

@@ -6,10 +6,12 @@ plugins {
 // 遊戲本體：根目錄 `npm run build:android` 產生的 dist-android/，整包放進 APK 的 assets
 val webDist = rootDir.resolve("../dist-android")
 
-// 版本名稱跟著 package.json；版本號由 CI 帶入（每次打包遞增，新版才能蓋過舊版）
+// 版本名稱跟著 package.json；版本碼 = 1000 + CI 的執行次數（每次打包遞增，新版才能蓋過舊版）
+// 從 1000 起跳：測試平台要求版本碼大於平台上現有的版本（101）
 val packageVersion = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"")
     .find(rootDir.resolve("../package.json").readText())?.groupValues?.get(1) ?: "0.0.0"
-val buildNumber = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
+val versionCodeBase = 1000
+val buildNumber = versionCodeBase + (System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 0)
 
 // 簽章金鑰由 CI 從 GitHub Secrets 解出來；沒有就用 debug 金鑰（每次可能不同，只能當臨時測試）
 val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
@@ -23,7 +25,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "$packageVersion ($buildNumber)"
+        versionName = packageVersion
     }
 
     signingConfigs {
