@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG, t } from '../data';
-import { Settings } from '../systems/Settings';
+import { Wallet } from '../systems/Wallet';
 
 const L = CONFIG.layout;
 const H = 42;
@@ -37,8 +37,8 @@ export class DiamondPill extends Phaser.GameObjects.Container {
       this.setScale(1);
     });
 
-    this.setValue(Settings.diamonds);
-    const unsub = Settings.onDiamondsChange((n) => this.setValue(n));
+    this.setValue(Wallet.diamonds);
+    const unsub = Wallet.onChange((n) => this.setValue(n));
     this.once(Phaser.GameObjects.Events.DESTROY, unsub);
   }
 

@@ -13,3 +13,8 @@ android/local.properties
 *.keystore
 *.p12
 keystore.local/
+# Cloudflare
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

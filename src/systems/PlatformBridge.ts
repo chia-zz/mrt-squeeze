@@ -6,13 +6,14 @@ import {
   type Product as PlatformProduct,
 } from '../vendor/game-platform-sdk/game-platform-sdk.mjs';
 import { Identity } from './Identity';
-import { Settings } from './Settings';
+import { Wallet } from './Wallet';
 
 /**
  * 跟遊戲平台外框溝通。整個遊戲只有這裡碰平台的 H5 SDK（src/vendor/game-platform-sdk）。
  * postMessage、判斷外框網域、清網址上的 token 都交給 SDK。
  *
- *  付款：sdk.pay({ productCode, roleId })，結果 success | failed | cancelled | pending
+ *  付款：sdk.pay({ productCode, roleId })，結果 success | failed | cancelled | pending。
+ *        success 只代表付款成功，鑽石由平台通知遊戲伺服器發放，前端等入帳後更新餘額
  *  商品：sdk.getProducts()，商店顯示平台的名稱與價格（鑽石數量仍以 config.json 為準）
  */
 
@@ -26,9 +27,13 @@ export type PayMode = 'platform' | 'mock' | 'none';
 export interface PaymentOutcome {
   requestId: string;
   productId: string;
-  /** timeout = 送出後一段時間沒收到結果（不是平台回傳的狀態） */
-  status: PaymentStatus | 'timeout';
-  /** 這次實際加了多少鑽石（依遊戲自己的品項表） */
+  /**
+   * 下面三種不是平台回傳的狀態：
+   * timeout = 送出後一段時間沒收到結果；crediting = 付款成功、等伺服器入帳（之後還會再通知一次 success 或 delayed）；
+   * delayed = 等太久還沒入帳，晚點會自己進來
+   */
+  status: PaymentStatus | 'timeout' | 'crediting' | 'delayed';
+  /** 這次實際加了多少鑽石 */
   diamonds: number;
   orderId?: string;
 }
@@ -61,15 +66,29 @@ function finish(requestId: string, status: PaymentStatus, orderId?: string) {
   pending.delete(requestId);
   window.clearTimeout(req.timer);
 
-  // DEMO：沒有遊戲伺服器，由前端加鑽石，只供測試（玩家可以自己改）。
-  // TODO: 正式版由平台呼叫遊戲伺服器的 /deliveries 發放，前端收到結果只重新讀餘額
-  let diamonds = 0;
-  if (status === 'success') {
-    // 依自己的品項表（config.json shop.products 的 diamonds）加
-    diamonds = findProduct(req.productId)?.diamonds ?? 0;
-    Settings.addDiamonds(diamonds);
+  const base = { requestId, productId: req.productId, orderId };
+  if (status !== 'success') {
+    emit({ ...base, status, diamonds: 0 });
+    return;
   }
-  emit({ requestId, productId: req.productId, status, diamonds, orderId });
+  if (PlatformBridge.mode === 'mock') {
+    // 模擬付款沒有伺服器，依自己的品項表直接加在訪客的餘額
+    const diamonds = findProduct(req.productId)?.diamonds ?? 0;
+    Wallet.addGuest(diamonds);
+    emit({ ...base, status, diamonds });
+    return;
+  }
+  emit({ ...base, status: 'crediting', diamonds: 0 });
+  void waitForCredit(orderId).then((added) =>
+    emit({ ...base, status: added === null ? 'delayed' : 'success', diamonds: added ?? 0 }),
+  );
+}
+
+async function waitForCredit(orderId?: string): Promise<number | null> {
+  if (orderId) return Wallet.waitForOrder(orderId, CONFIG.shop.creditTimeoutMs);
+  // 平台沒給訂單編號就沒辦法對是哪一筆，只重新讀餘額
+  await Wallet.refresh();
+  return null;
 }
 
 export const PlatformBridge = {
@@ -134,7 +153,7 @@ export const PlatformBridge = {
     const timer = window.setTimeout(() => {
       const req = pending.get(requestId);
       if (!req || req.timedOut) return;
-      // 只解除「處理中」；之後如果平台還是回了結果，照樣處理（已付款就要給鑽石）
+      // 只解除「處理中」；之後如果平台還是回了結果，照樣處理（已付款就要等入帳）
       req.timedOut = true;
       emit({ requestId, productId, status: 'timeout', diamonds: 0 });
     }, CONFIG.shop.paymentTimeoutMs);

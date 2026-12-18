@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // ⚠️ 要跟 Cloudflare 後台的 Worker 名稱一樣，不然 GitHub 自動部署會失敗
+  "name": "mrt-squeeze",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-12-01",
+  // 遊戲本體（npm run build 的結果）；只有下面兩種路徑會跑後端程式，其餘直接回檔案、不計用量
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": ["/api/*", "/gameplatform/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "mrt-squeeze", "migrations_dir": "server/migrations" }
+  ],
+  // 每天清一次過期的登入與防重送紀錄（台灣時間凌晨 4 點）
+  "triggers": { "crons": ["0 20 * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    // 認得的遊戲識別碼（登入票的 aud、發放的 X-GamePlatform-Game-Id），逗號分隔。
+    // 平台要從遊戲 id 換成 App ID，兩個都收，切換當天伺服器不用改
+    "GAME_IDS": "g_41,test_41",
+    "TICKET_ISSUER": "gameplatform",
+    "JWKS_URL": "https://sdkapi.is520.com/v1/h5/jwks"
+  }
+  // 簽章金鑰 DELIVERY_KEY 不寫在這裡（會進 git）：本機放 .dev.vars，線上放 Cloudflare 的 Secret
+}

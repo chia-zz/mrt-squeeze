@@ -1,0 +1,2 @@
+# 複製成 .dev.vars（不進 git）。本機測試用的假金鑰，跟 server/test/platform.mjs 的預設值一樣
+DELIVERY_KEY=local-test-key

@@ -13,7 +13,7 @@ export class DifficultyPicker extends Phaser.GameObjects.Container {
   private selected: DifficultyLevel;
   private buttons = new Map<DifficultyLevel, Button>();
 
-  constructor(scene: Phaser.Scene, onPick: (level: DifficultyLevel) => void) {
+  constructor(scene: Phaser.Scene, onPick: (level: DifficultyLevel) => void, onBoard: ((level: DifficultyLevel) => void) | null) {
     super(scene, 0, 0);
     scene.add.existing(this);
     this.setDepth(200);
@@ -53,6 +53,8 @@ export class DifficultyPicker extends Phaser.GameObjects.Container {
     });
 
     items.push(new Button(scene, cx, top + H - 90, 400, 100, t('startGame'), 0x16a34a, () => onPick(this.selected), 38));
+    // 訪客沒有線上排行榜，不顯示入口
+    if (onBoard) items.push(new Button(scene, cx, top + H + 70, 300, 80, t('board'), 0xd97706, () => onBoard(this.selected), 30));
     this.add(items);
     this.select(this.selected);
   }

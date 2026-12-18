@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { CONFIG, PASSENGERS, passengerTexture, t, useEmoji, variantCount, type PassengerType } from '../data';
 import { Identity } from '../systems/Identity';
+import { Wallet } from '../systems/Wallet';
+import { Button } from '../ui/Button';
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
 
@@ -21,16 +23,21 @@ export class BootScene extends Phaser.Scene {
     this.makePlatformTile();
     // 身分確定後才進遊戲：存檔 key 要依 sub 決定
     Identity.ready().then((id) => {
-      if (id.kind === 'blocked') this.showBlocked();
-      else this.scene.start('Game');
+      if (id.kind === 'blocked') {
+        this.showBlocked(id.reason);
+        return;
+      }
+      Wallet.start();
+      this.scene.start('Game');
     });
   }
 
-  /** 在平台外框裡卻沒有有效身分：擋下，請玩家回平台重開 */
-  private showBlocked() {
+  /** 在平台外框裡卻進不去：身分無效請玩家回平台重開；連不上伺服器可以重試 */
+  private showBlocked(reason: 'auth' | 'server') {
+    const server = reason === 'server';
     const { width, height } = CONFIG.layout;
     this.add
-      .text(width / 2, height / 2 - 60, t('authBlockedTitle'), {
+      .text(width / 2, height / 2 - 60, t(server ? 'serverDownTitle' : 'authBlockedTitle'), {
         fontFamily: 'sans-serif',
         fontSize: '44px',
         fontStyle: 'bold',
@@ -39,7 +46,7 @@ export class BootScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     this.add
-      .text(width / 2, height / 2 + 40, t('authBlockedBody'), {
+      .text(width / 2, height / 2 + 40, t(server ? 'serverDownBody' : 'authBlockedBody'), {
         fontFamily: 'sans-serif',
         fontSize: '30px',
         color: '#c9d2e8',
@@ -47,6 +54,7 @@ export class BootScene extends Phaser.Scene {
         lineSpacing: 12,
       })
       .setOrigin(0.5);
+    if (server) new Button(this, width / 2, height / 2 + 160, 280, 92, t('retry'), 0x2f80d1, () => window.location.reload(), 32);
   }
 
   /** emoji 版：淡色底（看得出碰撞範圍與乘客類型）＋ emoji ＋ 小配件 */

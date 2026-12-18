@@ -41,6 +41,7 @@
   "diamonds": { "initial": 100, "broadcastCost": 20, "continueCost": 60, "continueSatisfactionRatio": 0.5, "continuesPerRound": 1 },
   "shop": {
     "paymentTimeoutMs": 120000,
+    "creditTimeoutMs": 90000,
     "products": [
       { "id": "com.coffee.mrt_30", "diamonds": 60, "price": 30, "currency": "TWD" },
       { "id": "com.coffee.mrt_60", "diamonds": 120, "price": 60, "currency": "TWD" },
@@ -50,13 +51,17 @@
       { "id": "com.coffee.mrt_800", "diamonds": 1598, "price": 799, "currency": "TWD" }
     ]
   },
+  "leaderboard": {
+    "size": 20,
+    "pageSize": 10,
+    "avatars": ["🎒", "💼", "🧳", "☂️", "📱", "🎧", "☕", "🥐"],
+    "utcOffsetHours": 8,
+    "elapsedLeewaySec": 5,
+    "roundTtlHours": 24,
+    "weekKeepDays": 60
+  },
   "platform": {
     "gameId": "g_41",
-    "allowedOrigins": ["https://test.is520.com", "http://localhost:5173", "http://127.0.0.1:5173"],
-    "identity": {
-      "issuer": "gameplatform",
-      "jwksUrl": "https://sdkapi.is520.com/v1/h5/jwks",
-      "leewaySec": 30
-    }
+    "allowedOrigins": ["https://test.is520.com", "http://localhost:5173", "http://127.0.0.1:5173"]
   }
 }

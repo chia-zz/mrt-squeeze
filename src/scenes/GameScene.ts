@@ -26,9 +26,13 @@ import { Button } from '../ui/Button';
 import { Tutorial } from '../ui/Tutorial';
 import { PauseMenu } from '../ui/PauseMenu';
 import { DifficultyPicker } from '../ui/DifficultyPicker';
+import { LeaderboardPanel } from '../ui/LeaderboardPanel';
 import { Shop } from '../ui/Shop';
 import { DiamondPill } from '../ui/DiamondPill';
 import { Settings, type CarriagePos } from '../systems/Settings';
+import type { SpendItem } from '../systems/GameServer';
+import { Leaderboard } from '../systems/Leaderboard';
+import { Wallet } from '../systems/Wallet';
 import { Y, inward, setFlipped } from '../systems/Orientation';
 
 type Phase = 'arriving' | 'alighting' | 'opening' | 'boarding' | 'closing' | 'riding' | 'ended';
@@ -54,9 +58,12 @@ export class GameScene extends Phaser.Scene {
   private menu: PauseMenu | null = null;
   private picker: DifficultyPicker | null = null;
   private shop: Shop | null = null;
+  private board: LeaderboardPanel | null = null;
   private pill!: DiamondPill;
   /** 這一局已經用鑽石續命幾次 */
   private continuesUsed = 0;
+  /** 續命正在等伺服器扣鑽石：這時不能重開一局或開商店 */
+  private continuing = false;
   /** 結算畫面上的物件，續命時一起拿掉 */
   private endScreen: Phaser.GameObjects.GameObject[] = [];
   private paused = false;
@@ -75,7 +82,9 @@ export class GameScene extends Phaser.Scene {
     this.menu = null;
     this.picker = null;
     this.shop = null;
+    this.board = null;
     this.continuesUsed = 0;
+    this.continuing = false;
     this.endScreen = [];
     this.paused = false;
     // 從暫停選單重新開始時，確保時鐘與物理不是暫停狀態
@@ -140,16 +149,30 @@ export class GameScene extends Phaser.Scene {
 
   /** 開局前選難度；一局中不能切換 */
   private openPicker() {
-    this.picker = new DifficultyPicker(this, (level) => {
-      this.picker?.destroy();
-      this.picker = null;
-      this.startRound(level);
+    this.picker = new DifficultyPicker(
+      this,
+      (level) => {
+        this.picker?.destroy();
+        this.picker = null;
+        this.startRound(level);
+      },
+      Leaderboard.available ? (level) => this.openBoard(level) : null,
+    );
+  }
+
+  /** 排行榜：只從選難度與結算畫面打開，這兩個時候遊戲都沒有在進行 */
+  private openBoard(level: DifficultyLevel) {
+    if (this.board || this.continuing) return;
+    this.board = new LeaderboardPanel(this, level, () => {
+      this.board?.destroy();
+      this.board = null;
     });
   }
 
   private startRound(level: DifficultyLevel) {
     Settings.difficulty = level;
     setDifficulty(level);
+    Leaderboard.startRound(level);
     // 扣滿意度依難度而定，選完難度才建立
     this.scoring = new Scoring();
     this.refreshHud();
@@ -200,7 +223,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 遊戲內商店：開著時遊戲暫停；切到背景再回來也不會自己恢復（等付款結果時一樣） */
   private openShop() {
-    if (this.shop || this.menu || this.tutorial || this.picker) return;
+    if (this.shop || this.menu || this.tutorial || this.picker || this.continuing) return;
     const pausedByShop = !this.paused;
     this.pauseGame();
     this.shop = new Shop(this, () => {
@@ -210,14 +233,22 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 扣鑽石；不夠就開商店並回傳 false */
-  private spendDiamonds(n: number): boolean {
-    if (!Settings.spendDiamonds(n)) {
+  /**
+   * 扣鑽石；不夠就開商店並回傳 null。
+   * 回傳的 Promise 是伺服器最後有沒有扣成功；失敗時餘額會自己加回來，這裡只負責告訴玩家。
+   */
+  private spendDiamonds(item: SpendItem, n: number): Promise<boolean> | null {
+    if (!Wallet.canAfford(item)) {
       this.openShop();
-      return false;
+      return null;
     }
+    const scoring = this.scoring;
     this.hud.popup(this.pill.x, this.pill.popupY, t('diamondsSpent', { n }), '#7dd3fc', 28);
-    return true;
+    return Wallet.spend(item).then((done) => {
+      // 重開一局後畫面物件都換掉了，不能再動
+      if (!done && this.scoring === scoring) this.hud.popup(this.pill.x, this.pill.popupY, t('spendFailed'), '#fca5a5', 28);
+      return done;
+    });
   }
 
   private pauseGame() {
@@ -484,12 +515,12 @@ export class GameScene extends Phaser.Scene {
     const isNewBest = Settings.submitBest(level, this.scoring.score);
     const small = { fontFamily: 'sans-serif', fontSize: '28px', color: '#cfd9ee' };
     const diffText = this.add
-      .text(L.width / 2, 640, t('difficultyCurrent', { difficulty: levelName }), small)
+      .text(L.width / 2, 630, t('difficultyCurrent', { difficulty: levelName }), small)
       .setOrigin(0.5)
       .setDepth(91);
     const bestLine = t('bestOf', { difficulty: levelName, s: Settings.getBest(level) });
     const bestText = this.add
-      .text(L.width / 2, 690, isNewBest ? `${bestLine}  ${t('newBest')}` : bestLine, {
+      .text(L.width / 2, 674, isNewBest ? `${bestLine}  ${t('newBest')}` : bestLine, {
         ...small,
         color: isNewBest ? '#7ee081' : '#cfd9ee',
         fontStyle: 'bold',
@@ -501,18 +532,45 @@ export class GameScene extends Phaser.Scene {
     const canContinue = !completed && this.continuesUsed < CONFIG.diamonds.continuesPerRound;
     if (canContinue) {
       const label = t('continueWithDiamonds', { n: CONFIG.diamonds.continueCost });
-      this.endScreen.push(new Button(this, L.width / 2, 800, 320, 96, label, 0x16a34a, () => this.continueRound()).setDepth(92));
+      this.endScreen.push(new Button(this, L.width / 2, 800, 320, 96, label, 0x16a34a, () => void this.continueRound()).setDepth(92));
     }
-    const again = new Button(this, L.width / 2, canContinue ? 916 : 800, 320, 96, t('playAgain'), 0x2f80d1, () =>
-      this.scene.restart(),
-    ).setDepth(92);
+    const againY = canContinue ? 916 : 800;
+    const again = new Button(this, L.width / 2, againY, 320, 96, t('playAgain'), 0x2f80d1, () => {
+      if (!this.continuing) this.scene.restart();
+    }).setDepth(92);
     this.endScreen.push(again);
+    if (Leaderboard.available) {
+      const board = new Button(this, L.width / 2, againY + 108, 320, 80, t('board'), 0xd97706, () => this.openBoard(level), 30);
+      this.endScreen.push(board.setDepth(92), this.submitToBoard());
+    }
+  }
+
+  /** 把分數送上排行榜，回傳顯示結果的那行字。續命前的分數在第一次結算就送出，續命後的不送 */
+  private submitToBoard(): Phaser.GameObjects.Text {
+    const line = this.add
+      .text(L.width / 2, 718, '', { fontFamily: 'sans-serif', fontSize: '22px', color: '#cfd9ee' })
+      .setOrigin(0.5)
+      .setDepth(91);
+    if (this.continuesUsed > 0) return line.setText(t('boardContinued'));
+    if (this.scoring.score <= 0) return line;
+    line.setText(t('boardSubmitting'));
+    void Leaderboard.submit(this.scoring.score).then((rank) => {
+      // 等結果時可能已經續命或重開一局，字已經拿掉了
+      if (!line.active) return;
+      line.setText(rank === null ? t('boardSubmitFailed') : t('boardSubmitted', { n: rank }));
+    });
+    return line;
   }
 
   /** 用鑽石續命：滿意度回到起始值的一定比例，這一站重新開門 */
-  private continueRound() {
-    if (this.phase !== 'ended' || this.shop || this.continuesUsed >= CONFIG.diamonds.continuesPerRound) return;
-    if (!this.spendDiamonds(CONFIG.diamonds.continueCost)) return;
+  private async continueRound() {
+    if (this.phase !== 'ended' || this.shop || this.continuing || this.continuesUsed >= CONFIG.diamonds.continuesPerRound) return;
+    const spending = this.spendDiamonds('continue', CONFIG.diamonds.continueCost);
+    if (!spending) return;
+    this.continuing = true;
+    const done = await spending;
+    this.continuing = false;
+    if (!done) return;
     this.continuesUsed++;
     this.endScreen.forEach((o) => o.destroy());
     this.endScreen = [];
@@ -566,7 +624,7 @@ export class GameScene extends Phaser.Scene {
     if (this.phase !== 'boarding') return;
     if (this.broadcastsLeft <= 0) {
       // 多買一次廣播；鑽石不夠就開商店
-      if (!this.spendDiamonds(CONFIG.diamonds.broadcastCost)) return;
+      if (!this.spendDiamonds('broadcast', CONFIG.diamonds.broadcastCost)) return;
       this.broadcastsLeft++;
     }
     this.broadcastsLeft--;

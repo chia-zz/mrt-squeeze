@@ -10,6 +10,8 @@ npm run dev      # 本機開發，手機連同一個 Wi-Fi 開終端機顯示的
 npm run build    # 建置到 dist/
 ```
 
+遊戲伺服器與部署方式見 [docs/SERVER.md](docs/SERVER.md)。
+
 規格書見 [docs/PLAN.md](docs/PLAN.md)。
 
 ## 授權

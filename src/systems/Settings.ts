@@ -19,30 +19,8 @@ const KEYS = {
   get diamonds() { return `${prefix()}diamonds`; },
 };
 
-// TODO: 接 SDK 後餘額以遊戲伺服器為準，不存 localStorage
-/** 鑽石餘額另外留一份在記憶體：localStorage 不能用時（無痕模式）一局內仍然正確 */
-let diamondCache: number | null = null;
-const diamondListeners = new Set<(n: number) => void>();
-
-function loadDiamonds(): number {
-  if (diamondCache !== null) return diamondCache;
-  const raw = read(KEYS.diamonds);
-  const n = Number(raw);
-  if (raw === null || !Number.isFinite(n) || n < 0) {
-    // 第一次玩：給初始值
-    diamondCache = CONFIG.diamonds.initial;
-    write(KEYS.diamonds, String(diamondCache));
-  } else {
-    diamondCache = Math.floor(n);
-  }
-  return diamondCache;
-}
-
-function saveDiamonds(n: number) {
-  diamondCache = Math.max(0, Math.floor(n));
-  write(KEYS.diamonds, String(diamondCache));
-  diamondListeners.forEach((fn) => fn(diamondCache!));
-}
+/** 訪客的鑽石另外留一份在記憶體：localStorage 不能用時（無痕模式）一局內仍然正確 */
+let guestDiamondCache: number | null = null;
 
 export type CarriagePos = 'top' | 'bottom';
 
@@ -101,23 +79,17 @@ export const Settings = {
     write(KEYS.best(level), String(score));
     return true;
   },
-  /** 鑽石餘額（第一次讀取時給 config.json 的初始值） */
-  get diamonds(): number {
-    return loadDiamonds();
+  /** 訪客的鑽石（第一次讀取時給 config.json 的初始值）。只給 Wallet 用，平台玩家的在伺服器上 */
+  get guestDiamonds(): number {
+    if (guestDiamondCache === null) {
+      const raw = read(KEYS.diamonds);
+      const n = Number(raw);
+      guestDiamondCache = raw === null || !Number.isFinite(n) || n < 0 ? CONFIG.diamonds.initial : Math.floor(n);
+    }
+    return guestDiamondCache;
   },
-  addDiamonds(n: number) {
-    if (n > 0) saveDiamonds(loadDiamonds() + n);
-  },
-  /** 夠就扣並回傳 true；不夠不扣，回傳 false */
-  spendDiamonds(n: number): boolean {
-    const have = loadDiamonds();
-    if (have < n) return false;
-    saveDiamonds(have - n);
-    return true;
-  },
-  /** 餘額變動時通知；回傳取消訂閱的函式 */
-  onDiamondsChange(fn: (n: number) => void): () => void {
-    diamondListeners.add(fn);
-    return () => diamondListeners.delete(fn);
+  set guestDiamonds(n: number) {
+    guestDiamondCache = Math.max(0, Math.floor(n));
+    write(KEYS.diamonds, String(guestDiamondCache));
   },
 };

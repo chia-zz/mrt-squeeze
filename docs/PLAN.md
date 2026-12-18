@@ -13,7 +13,7 @@ Nov 10, 2026 · @Chia
 | 操作 | 單指拖曳／點擊，無需教學就能上手 |
 | 目標玩家 | 通勤族、學生，在等車或通勤時玩幾局 |
 | 一局時長 | 6–8 站，約 2–3 分鐘 |
-| 部署 | GitHub Pages，免費、無廣告；可放進遊戲平台外框，用鑽石儲值（見決策紀錄） |
+| 部署 | Cloudflare Workers 免費方案、無廣告（見 `docs/SERVER.md`）；可放進遊戲平台外框，用鑽石儲值（見決策紀錄） |
 | 開發方式 | 在 Claude Code 實作，本文件作為規格書 |
 
 ## 核心玩法
@@ -205,7 +205,7 @@ Nov 10, 2026 · @Chia
 
 ## 技術架構與專案結構
 
-用 Phaser（內建 Matter.js 物理）＋ TypeScript ＋ Vite，打包成純靜態檔案，完全不需要後端，剛好符合 GitHub Pages。
+用 Phaser（內建 Matter.js 物理）＋ TypeScript ＋ Vite，打包成靜態檔案，跟遊戲伺服器一起放在 Cloudflare Workers。
 
 | 項目 | 選擇 | 理由 |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ Nov 10, 2026 · @Chia
 | 物理 | Phaser 內建的 Matter.js | 乘客互相推擠、堆疊的手感就靠它 |
 | 語言 | TypeScript | 乘客類型、關卡設定有型別，Claude Code 修改時比較不易出錯 |
 | 建置工具 | Vite | 開發伺服器快，輸出靜態檔，設定 `base` 就能上 Pages |
-| 儲存 | localStorage | 最高分、音量設定、鑽石餘額（暫存，之後以遊戲伺服器為準），第一版不做線上排行榜 |
+| 儲存 | localStorage | 最高分、音量設定、訪客的鑽石餘額，線上排行榜只有平台玩家有（存在伺服器） |
 | 畫面 | 設計尺寸 720×1280，Scale.FIT 置中 | 直向手機為主，桌機上兩側留白 |
 
 **目錄結構**
@@ -289,56 +289,10 @@ Boot 與 Title 只跑一次；到站、開門、關門、行駛都在同一個 G
 
 **M5｜之後可加（選做）**：隨機事件、多條路線、每日挑戰種子、PWA 離線遊玩。
 
-## GitHub Pages 部署流程
+## 部署流程
 
-用 GitHub Actions 在每次 push 到 `main` 時自動 build 並部署，網址會是 `https://<你的帳號>.github.io/mrt-squeeze/`。
-
-1. 建立公開 repo `mrt-squeeze`（免費帳號的 Pages 需要公開 repo）
-2. `vite.config.ts` 設 `base: '/mrt-squeeze/'`，否則部署後圖片與 JS 會 404
-3. 程式裡載入資源一律用相對路徑或 `import.meta.env.BASE_URL`，不要寫死 `/assets/...`
-4. Repo 的 Settings → Pages → Source 選「GitHub Actions」
-5. 加入下方 workflow，push 後到 Actions 分頁看部署結果
-
-```yaml
-# .github/workflows/deploy.yml（action 版本號請以當下最新版為準）
-name: Deploy to GitHub Pages
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-```
-
-之後想用自己的網域，在 Pages 設定填自訂網域，並把 `base` 改回 `'/'`。
+遊戲與伺服器一起部署到 Cloudflare Workers，步驟見 `docs/SERVER.md`。
+程式裡載入資源一律用 `import.meta.env.BASE_URL`，不要寫死 `/assets/...`（APK 的路徑不一樣）。
 
 ## 交給 Claude Code 的起手 prompt 與 CLAUDE.md 建議
 
@@ -379,12 +333,13 @@ jobs:
 | 介面語言 | 先做繁體中文 | 文字仍集中在一個檔案，之後要加語言不用改程式 |
 | 推乘客操作 | M1 做「拖曳放開」與「彈弓式」兩種，實測決定 | M1 多一項驗收：手機上比較兩種手感 |
 | 廣告／App | 不放廣告、不做原生 App；儲值另見「鑽石與儲值」 | 美術改用 emoji 後沒有插圖授權的限制 |
-| 線上排行榜 | 不做 | 只用 localStorage 存最高分；跟朋友比分靠結算圖分享 |
+| 線上排行榜 | 做（原本決定不做，2026-12-18 改）；只給平台玩家，訪客與 APK 沿用本機最高分 | 三種難度各有本週（台灣時間星期一 0 點起算）與總榜，每人只取最高分，顯示前 20 名與自己的名次，同分先達成的在前；平台沒有提供暱稱，用匿名代號；續命後的分數不上榜（續命前的照算）、加買廣播可以；分數在前端計算，伺服器只擋不可能的分數，所以**不發鑽石或獎品**；數值放 `config.json` 的 `leaderboard` |
 | 難度 | 加入簡單／普通／困難，現行數值定為「困難」，預設「普通」 | 見「難度」一節；數值放 `difficulty.json`，最高分依難度分開記 |
 | 美術改用 emoji | 乘客與之後新增的乘客種類都用 emoji，不用 irasutoya，不新增圖片素材 | 拿掉 irasutoya 授權、20 張上限、sprite atlas 的規定；各裝置 emoji 長相不同，乘客類型改靠底色與體積辨識 |
 | 鑽石與儲值 | 加入，模擬接遊戲平台的儲值視窗 | 鑽石用來多買廣播（💎20）與滿意度歸零續命（💎60，一局一次）；遊戲內商店點品項用 `postMessage` 叫平台的儲值視窗，只做遊戲端；數值與品項放 `config.json`，通訊集中在 `systems/PlatformBridge.ts` |
-| 平台身分 | 不做登入畫面，接收平台帶來的 `#token=<JWT>`；在平台外框裡驗證失敗就擋下，請玩家回平台重開 | 用平台的 H5 SDK（複製在 `src/vendor/game-platform-sdk/`）：`getLoginTicket` 取票、`verifyToken` 在前端驗簽（ES256、aud＝`g_41`、iss＝`gameplatform`）；通過後 `sub` 記在 sessionStorage，重新整理不再重新驗票；存檔 key 依 `sub` 分帳號；付款改用 `sdk.pay({ productCode, roleId: sub })`；不在平台外框裡（本機開發）當訪客，沿用不分帳號的存檔；沒有後端，鑽石由前端發放，只能當示範 |
+| 平台身分 | 不做登入畫面，接收平台帶來的 `#token=<JWT>`；在平台外框裡驗證失敗就擋下，請玩家回平台重開 | 用平台的 H5 SDK（複製在 `src/vendor/game-platform-sdk/`）：`getLoginTicket` 取票、伺服器驗簽（ES256、aud＝`g_41`、iss＝`gameplatform`）；通過後伺服器給的登入 token 記在 sessionStorage，重新整理不再重新驗票；存檔 key 依 `sub` 分帳號；付款改用 `sdk.pay({ productCode, roleId: sub })`；不在平台外框裡（本機開發）當訪客，沿用不分帳號的存檔；登入票改由遊戲伺服器驗（見下面「遊戲伺服器」） |
 | 平台商品與待辦 | 商店顯示平台 `getProducts()` 的名稱與價格，拿不到時用 `config.json`；鑽石數量仍以 `config.json` 為準 | 登入票驗不過時用 `getLoginTicket({ refresh: true })` 跟外框要新票再驗一次。**等平台通知上線日再改（平台、後端、遊戲同一天換）**：① 遊戲識別碼改 App ID：`config.json` 的 `platform.gameId` 改成 `test_41`、`init({ appId })`，登入票 `aud` 變 `test_41`，舊 session 會因 `aud` 檢查自動失效重驗；② SDK 改用網址引用 `https://test.is520.com/sdk/h5/v1/game-platform-sdk.js`（或 ESM 版），拿掉 `src/vendor/game-platform-sdk/` |
+| 遊戲伺服器 | Cloudflare Workers ＋ D1，遊戲本體也搬過去（同一個網址），不再用 GitHub Pages | 平台玩家的鑽石存在伺服器，由平台的發放入帳；訪客與 APK 照舊存在裝置；見 `docs/SERVER.md` |
 | Android 測試 APK | 做一個測安裝、啟動用的 app，不上架；同一個 repo 的 `android/`，Kotlin + WebView 外殼 | 遊戲用 `npm run build:android`（相對路徑）整包放進 APK，不連網；app 裡沒有平台外框，當訪客玩、商店開模擬付款（`?mockPay=1`）；GitHub Actions 雲端打包，本機不裝 Android Studio；詳見 `docs/ANDROID.md` |
 
 - [x] 確認遊戲名稱

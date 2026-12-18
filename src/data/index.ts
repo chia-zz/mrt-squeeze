@@ -3,6 +3,7 @@ import routeJson from './route.json';
 import configJson from './config.json';
 import stringsJson from './strings.json';
 import difficultyJson from './difficulty.json';
+import { doorSecondsFor, platformCountFor } from './station';
 
 export type PassengerAction = 'inward' | 'transform' | 'none';
 
@@ -113,14 +114,12 @@ function mods(): DifficultyMods {
 
 /** 套用難度後的開門秒數 */
 export function doorSeconds(s: Station): number {
-  return s.doorSeconds + mods().doorSecondsAdd;
+  return doorSecondsFor(s, mods());
 }
 
-/** 套用難度後的月台人數：round(原人數 × 倍率)，最少 platformMin 人（原本 0 人的站維持 0） */
+/** 套用難度後的月台人數 */
 export function platformCount(s: Station): number {
-  const m = mods();
-  if (s.platform <= 0) return 0;
-  return Math.max(m.platformMin, Math.round(s.platform * m.platformMul));
+  return platformCountFor(s, mods());
 }
 
 /** 套用難度後的乘客壓力上限；障礙物類（原值 ≥ 門檻）不受影響 */

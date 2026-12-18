@@ -1,30 +1,26 @@
-import { CONFIG } from '../data';
+import { GameServer, ServerError } from './GameServer';
 import { PlatformBridge } from './PlatformBridge';
 
 /**
- * 接收平台交給遊戲的玩家身分（不是登入畫面），用平台的 H5 SDK：
+ * 接收平台交給遊戲的玩家身分（不是登入畫面）：
  *  1. sdk.getLoginTicket()：SDK 從網址的 `#token=` 讀出登入票並清掉網址
- *  2. sdk.verifyToken()：用平台公鑰驗簽，檢查 aud（gameId）/ iss / exp
- *  3. 通過後把 sub 記在 sessionStorage，之後重新整理就沿用，不再重新驗票
- *     （票 5 分鐘就過期，過期後 SDK 要跟外框換新票，測試站外框還不支援）
+ *  2. 登入票交給遊戲伺服器驗（驗簽、aud、iss、exp、只能用一次），換到遊戲自己的登入 token
+ *  3. 之後重新整理就沿用那個 token，不用再跟平台要票
  *
  * 結果：
- *  player  → 平台玩家，存檔 key 依 sub 分開
- *  guest   → 不在平台外框裡（本機開發等），沿用不分帳號的存檔
- *  blocked → 在平台外框裡卻沒有有效身分，要請玩家從平台重新開啟
- *
- * DEMO：沒有後端，驗證只在前端做，玩家改程式碼就能繞過，只能當示範。
+ *  player  → 平台玩家，鑽石在伺服器上，其他存檔的 key 依 sub 分開
+ *  guest   → 不在平台外框裡（本機開發、APK），沿用不分帳號的存檔，不連伺服器
+ *  blocked → 在平台外框裡卻進不去。auth：身分無效，要從平台重新開啟；server：連不上伺服器，可以重試
  */
 
 export type IdentityState =
-  | { kind: 'player'; sub: string }
+  | { kind: 'player'; sub: string; diamonds: number }
   | { kind: 'guest' }
-  | { kind: 'blocked'; reason: string };
-
-const SESSION_KEY = 'mrt-squeeze.session';
+  | { kind: 'blocked'; reason: 'auth' | 'server' };
 
 let state: IdentityState = { kind: 'guest' };
 let readyPromise: Promise<IdentityState> | null = null;
+let reloginPromise: Promise<boolean> | null = null;
 
 /** 網址上有沒有新的登入票（只看不清，清掉交給 SDK） */
 function hasTokenInHash(): boolean {
@@ -32,63 +28,46 @@ function hasTokenInHash(): boolean {
   return !!hash && !!new URLSearchParams(hash).get('token');
 }
 
-function loadSession(): string | null {
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as { sub?: unknown; aud?: unknown };
-    // 換了 gameId 的舊 session 不算
-    return typeof v.sub === 'string' && v.sub && v.aud === CONFIG.platform.gameId ? v.sub : null;
-  } catch {
-    return null;
-  }
+/** 伺服器明確拒絕這張票；其他錯誤是連線或平台的問題，換票也沒用 */
+function ticketRejected(e: unknown): boolean {
+  return e instanceof ServerError && e.code === 'INVALID_TICKET';
 }
 
-function saveSession(sub: string | null) {
-  try {
-    if (sub) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ sub, aud: CONFIG.platform.gameId }));
-    else sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    /* 無痕模式等：只在這次載入有效 */
-  }
-}
-
-function errorText(e: unknown): string {
-  if (e && typeof e === 'object' && 'code' in e) return `${String(e.code)}: ${e instanceof Error ? e.message : ''}`;
-  return e instanceof Error ? e.message : 'unknown';
+async function loginWithTicket(refresh: boolean) {
+  const sdk = PlatformBridge.sdk;
+  if (!sdk) throw new ServerError('NO_SDK');
+  const { ticket } = await sdk.getLoginTicket({ refresh });
+  return GameServer.login(ticket);
 }
 
 async function resolve(): Promise<IdentityState> {
   await PlatformBridge.init();
-  const sdk = PlatformBridge.sdk;
-  if (!sdk) return { kind: 'guest' };
+  if (!PlatformBridge.sdk) return { kind: 'guest' };
 
-  // 重新整理（網址上沒有新票）：沿用這個分頁驗過的身分，不再跟外框要票
-  const fresh = hasTokenInHash();
-  if (!fresh) {
-    const sub = loadSession();
-    if (sub) return { kind: 'player', sub };
-  }
-
-  const cfg = CONFIG.platform.identity;
-  const verify = async (refresh: boolean) => {
-    const { ticket } = await sdk.getLoginTicket({ refresh });
-    return sdk.verifyToken(ticket, { jwksUrl: cfg.jwksUrl, issuer: cfg.issuer, leeway: cfg.leewaySec });
-  };
   try {
-    let claims;
-    try {
-      claims = await verify(false);
-    } catch (e) {
-      // SDK 先給網址或快取裡的票，可能已過期：跟外框要一張新的再驗一次
-      if (import.meta.env.DEV) console.info('[identity] cached ticket rejected, refreshing', e);
-      claims = await verify(true);
+    // 網址上有新票就一定重新登入：可能換了平台帳號
+    if (!hasTokenInHash() && GameServer.restore()) {
+      try {
+        const me = await GameServer.me();
+        return { kind: 'player', sub: me.uid, diamonds: me.diamonds };
+      } catch (e) {
+        if (!(e instanceof ServerError) || e.code !== 'UNAUTHORIZED') throw e;
+        GameServer.logout();
+      }
     }
-    saveSession(claims.sub);
-    return { kind: 'player', sub: claims.sub };
+    let r;
+    try {
+      r = await loginWithTicket(false);
+    } catch (e) {
+      // SDK 先給網址或快取裡的票，可能過期或用過了：跟外框要一張新的再試一次
+      if (!ticketRejected(e)) throw e;
+      r = await loginWithTicket(true);
+    }
+    return { kind: 'player', sub: r.uid, diamonds: r.diamonds };
   } catch (e) {
-    saveSession(null);
-    return { kind: 'blocked', reason: errorText(e) };
+    console.warn('[identity]', e);
+    const serverDown = e instanceof ServerError && e.code !== 'INVALID_TICKET';
+    return { kind: 'blocked', reason: serverDown ? 'server' : 'auth' };
   }
 }
 
@@ -107,6 +86,29 @@ export const Identity = {
 
   ready(): Promise<IdentityState> {
     return Identity.init();
+  },
+
+  /** 玩到一半登入 token 過期：跟平台要新票重登。平台那邊換了帳號的話回 false，不能把鑽石記到別人頭上 */
+  relogin(): Promise<boolean> {
+    if (!reloginPromise) {
+      reloginPromise = loginWithTicket(true)
+        .then((r) => r.uid === Identity.sub)
+        .catch(() => false)
+        .finally(() => {
+          reloginPromise = null;
+        });
+    }
+    return reloginPromise;
+  },
+
+  /** 呼叫伺服器；登入過期時重登一次再試 */
+  async authed<T>(job: () => Promise<T>): Promise<T> {
+    try {
+      return await job();
+    } catch (e) {
+      if (e instanceof ServerError && e.code === 'UNAUTHORIZED' && (await Identity.relogin())) return job();
+      throw e;
+    }
   },
 
   get state(): IdentityState {
