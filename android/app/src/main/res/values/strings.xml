@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- app 外殼的文字（遊戲內文字在 src/data/strings.json） -->
+<resources>
+    <string name="app_name">門要關了！</string>
+    <string name="exit_title">離開遊戲？</string>
+    <string name="exit_message">目前這局的進度不會保存。</string>
+    <string name="exit_ok">離開</string>
+    <string name="exit_cancel">繼續玩</string>
+</resources>
